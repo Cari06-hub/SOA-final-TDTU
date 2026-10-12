@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tra cứu & Thanh toán học phí</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            background: #f0f2f5;
+            color: #333;
+        }
+
+        main {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            padding: 30px 15px;
+        }
+
+        .payment-container {
+            background: #fff;
+            width: 100%;
+            max-width: 650px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            padding: 25px 30px;
+        }
+
+        h2 {
+            text-align: center;
+            margin-bottom: 25px;
+            color: #007bff;
+            font-size: 22px;
+        }
+
+        .section-box {
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            padding: 18px;
+            margin-bottom: 20px;
+            background: #fafafa;
+        }
+
+        .section-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            color: #2c3e50;
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 5px;
+        }
+
+        .form-row {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 12px;
+        }
+
+        .form-group {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .form-group label {
+            font-size: 13px;
+            font-weight: 500;
+            margin-bottom: 5px;
+            color: #555;
+        }
+
+        .form-group input {
+            padding: 9px 12px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 14px;
+            outline: none;
+        }
+
+        .form-group input:focus {
+            border-color: #007bff;
+        }
+
+        .form-group input:read-only {
+            background: #e9ecef;
+            cursor: not-allowed;
+            color: #495057;
+        }
+
+        .lookup-row {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-lookup {
+            padding: 9px 16px;
+            background: #17a2b8;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .btn-lookup:hover {
+            background: #138496;
+        }
+
+        .terms-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 10px;
+            font-size: 14px;
+        }
+
+        .terms-row input {
+            cursor: pointer;
+        }
+
+        .alert {
+            padding: 10px 14px;
+            border-radius: 4px;
+            font-size: 13px;
+            margin-bottom: 15px;
+            display: none;
+        }
+
+        .alert-error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .alert-success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .btn-submit {
+            width: 100%;
+            padding: 12px;
+            background: #007bff;
+            color: #fff;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .btn-submit:disabled {
+            background: #b0c4de;
+            cursor: not-allowed;
+        }
+
+        .btn-submit:not(:disabled):hover {
+            background: #0056b3;
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Nạp header riêng -->
+    <div id="header-container"></div>
+
+    <main>
+        <div class="payment-container">
+            <h2>TRA CỨU VÀ THANH TOÁN HỌC PHÍ</h2>
+            <div id="alertBox" class="alert"></div>
+
+            <form id="paymentForm">
+                <!-- Nhóm a: Người nộp tiền (Readonly) -->
+                <div class="section-box">
+                    <div class="section-title">a. Người nộp tiền</div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Họ và tên</label>
+                            <input type="text" id="payerName" readonly>
+                        </div>
+                        <div class="form-group">
+                            <label>Số điện thoại</label>
+                            <input type="text" id="payerPhone" readonly>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Địa chỉ email</label>
+                        <input type="email" id="payerEmail" readonly>
+                    </div>
+                </div>
+
+                <!-- Nhóm b: Thông tin học phí -->
+                <div class="section-box">
+                    <div class="section-title">b. Thông tin học phí</div>
+                    <div class="form-group" style="margin-bottom: 12px;">
+                        <label for="studentCode">Mã số sinh viên (MSSV) *</label>
+                        <div class="lookup-row">
+                            <input type="text" id="studentCode" placeholder="Nhập MSSV (VD: 52000001)" required>
+                            <button type="button" id="btnLookup" class="btn-lookup">Tra cứu</button>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Họ và tên sinh viên</label>
+                            <input type="text" id="studentName" readonly placeholder="Tự động hiển thị khi tra cứu">
+                        </div>
+                        <div class="form-group">
+                            <label>Số tiền học phí cần thanh toán (VNĐ)</label>
+                            <input type="text" id="tuitionFeeDisplay" readonly placeholder="0">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Nhóm c: Thông tin thanh toán -->
+                <div class="section-box">
+                    <div class="section-title">c. Thông tin thanh toán</div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Số dư khả dụng (VNĐ)</label>
+                            <input type="text" id="payerBalanceDisplay" readonly>
+                        </div>
+                        <div class="form-group">
+                            <label>Số tiền cần thanh toán (Toàn bộ)</label>
+                            <input type="text" id="totalPaymentDisplay" readonly placeholder="0">
+                        </div>
+                    </div>
+                    <div class="terms-row">
+                        <input type="checkbox" id="agreeTerms">
+                        <label for="agreeTerms">Tôi đồng ý với các thỏa thuận và điều khoản của hệ thống.</label>
+                    </div>
+                </div>
+
+                <!-- Nút xác nhận: Chỉ bật khi thỏa mãn toàn bộ điều kiện -->
+                <button type="button" id="btnSubmit" class="btn-submit" disabled>Xác nhận giao dịch</button>
+            </form>
+        </div>
+    </main>
+
+    <!-- Nạp footer riêng -->
+    <div id="footer-container"></div>
+
+    <script>
+        // Nạp components header và footer
+        async function loadComponents() {
+            try {
+                const [hRes, fRes] = await Promise.all([fetch('header.html'), fetch('footer.html')]);
+                document.getElementById('header-container').innerHTML = await hRes.text();
+                document.getElementById('footer-container').innerHTML = await fRes.text();
+            } catch (err) { console.warn('Lỗi load header/footer', err); }
+        }
+        loadComponents();
+
+        const savedUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
+        const currentUser = savedUser;
+
+        document.getElementById('payerName').value = currentUser.ho_ten;
+        document.getElementById('payerPhone').value = currentUser.sdt;
+        document.getElementById('payerEmail').value = currentUser.email;
+        document.getElementById('payerBalanceDisplay').value = currentUser.so_du_kha_dung.toLocaleString('vi-VN') + " đ";
+
+        let currentFeeAmount = 0;
+        let isFeeValid = false;
+        let ma_hp = "";
+
+        const alertBox = document.getElementById('alertBox');
+        const btnSubmit = document.getElementById('btnSubmit');
+        const agreeTerms = document.getElementById('agreeTerms');
+
+        function showAlert(msg, isError = true) {
+            alertBox.style.display = 'block';
+            alertBox.className = 'alert ' + (isError ? 'alert-error' : 'alert-success');
+            alertBox.textContent = msg;
+        }
+        function hideAlert() { alertBox.style.display = 'none'; }
+
+        function validateForm() {
+            const hasFee = isFeeValid && currentFeeAmount > 0;
+            const balanceSufficient = currentUser.so_du_kha_dung >= currentFeeAmount;
+            const termsChecked = agreeTerms.checked;
+
+            if (hasFee && !balanceSufficient) {
+                showAlert("Số dư khả dụng không đủ để thanh toán khoản học phí này.");
+
+            } else if (hasFee && balanceSufficient && !termsChecked) {
+                hideAlert();
+            }
+
+            btnSubmit.disabled = !(hasFee && balanceSufficient && termsChecked);
+        }
+
+        async function confirm() {
+            try {
+                const res = await fetch("/api/payment/createPayment", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        "userId": currentUser.id,
+                        "amount": currentFeeAmount,
+                        "ma_hp": ma_hp,
+                    }),
+                });
+                const data = await res.json();
+                const maGd = data.maGd;
+                if (data.status === "success") {
+                    localStorage.setItem('ma_gd', maGd);
+                    window.location.href = "otp_verify.html";
+                } else {
+                    showAlert(data.message);
+                }
+            } catch (error) {
+                showAlert("Lỗi khi tạo giao dịch: " + error.message);
+            }
+        }
+
+        async function lookupStudent(mssv) {
+            hideAlert();
+            isFeeValid = false;
+            currentFeeAmount = 0;
+            document.getElementById('studentName').value = '';
+            document.getElementById('tuitionFeeDisplay').value = '';
+            document.getElementById('totalPaymentDisplay').value = '';
+
+            if (!mssv) {
+                showAlert("Vui lòng nhập MSSV.");
+                validateForm();
+                return;
+            }
+
+            try {
+                const res = await fetch(`/api/fee/lookup.php?mssv=${encodeURIComponent(mssv)}`).catch(() => null);
+                let data = null;
+                if (res && res.ok) {
+                    data = await res.json();
+                }
+                const hocPhi = data.data;
+
+                if (!data) {
+                    showAlert("Không tìm thấy dữ liệu sinh viên với MSSV: " + mssv);
+                }
+                else if (hocPhi.trang_thai_thanh_toan == "DA_THANH_TOAN" || hocPhi.so_tien_can_thanh_toan === 0) {
+                    showAlert("Sinh viên đã hoàn tất học phí, không có khoản cần thanh toán.");
+                } else {
+                    document.getElementById('studentName').value = hocPhi.ho_ten_sv;
+                    document.getElementById('tuitionFeeDisplay').value = hocPhi.so_tien_can_thanh_toan.toLocaleString('vi-VN') + " đ";
+                    document.getElementById('totalPaymentDisplay').value = hocPhi.so_tien_can_thanh_toan.toLocaleString('vi-VN') + " đ";
+                    currentFeeAmount = hocPhi.so_tien_can_thanh_toan;
+                    isFeeValid = true;
+                    ma_hp = hocPhi.ma_hp;
+                }
+            } catch (err) {
+                showAlert("Lỗi trong quá trình tra cứu dữ liệu.");
+            }
+            validateForm();
+        }
+
+        document.getElementById('btnLookup').addEventListener('click', () => {
+            lookupStudent(document.getElementById('studentCode').value.trim());
+        });
+
+        document.getElementById('studentCode').addEventListener('blur', (e) => {
+            if (e.target.value.trim()) lookupStudent(e.target.value.trim());
+        });
+        document.getElementById('btnSubmit').addEventListener('click', (e) => {
+            e.preventDefault();
+            confirm();
+        });
+
+        agreeTerms.addEventListener('change', validateForm);
+
+
+    </script>
+</body>
+
+</html>

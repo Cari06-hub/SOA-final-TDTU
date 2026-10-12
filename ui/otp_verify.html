@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Xác thực mã OTP - Thanh toán học phí</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            background: #f0f2f5;
+            color: #333;
+        }
+
+        main {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .otp-card {
+            background: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+        }
+
+        .otp-card h2 {
+            margin-bottom: 10px;
+            font-size: 22px;
+            color: #1a73e8;
+        }
+
+        .otp-desc {
+            font-size: 14px;
+            color: #666;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        .email-highlight {
+            font-weight: 600;
+            color: #222;
+        }
+
+        .otp-input-group {
+            margin-bottom: 20px;
+        }
+
+        .otp-input {
+            width: 100%;
+            padding: 12px;
+            font-size: 24px;
+            letter-spacing: 12px;
+            text-align: center;
+            border: 2px solid #ddd;
+            border-radius: 6px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .otp-input:focus {
+            border-color: #1a73e8;
+        }
+
+        .btn-submit {
+            width: 100%;
+            padding: 12px;
+            background: #1a73e8;
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .btn-submit:hover {
+            background: #1557b0;
+        }
+
+        .btn-submit:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .resend-box {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #666;
+        }
+
+        .btn-resend {
+            background: none;
+            border: none;
+            color: #1a73e8;
+            cursor: pointer;
+            text-decoration: underline;
+            font-size: 14px;
+        }
+
+        .btn-resend:disabled {
+            color: #999;
+            text-decoration: none;
+            cursor: not-allowed;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-top: 15px;
+            color: #666;
+            text-decoration: none;
+            font-size: 14px;
+        }
+
+        .back-link:hover {
+            text-decoration: underline;
+        }
+
+        .message {
+            margin-top: 15px;
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .message.error {
+            display: block;
+            background: #fde8e8;
+            color: #d32f2f;
+            border: 1px solid #f8b4b4;
+        }
+
+        .message.success {
+            display: block;
+            background: #def7ec;
+            color: #0e9f6e;
+            border: 1px solid #bcf0da;
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Container nạp header -->
+    <div id="header-container"></div>
+
+    <main>
+        <div class="otp-card">
+            <h2>Xác thực mã OTP</h2>
+            <p class="otp-desc">
+                Mã xác thực 6 số đã được gửi tới email:<br>
+                <span id="targetEmail" class="email-highlight">đang tải...</span>
+            </p>
+
+            <form id="otpForm">
+                <div class="otp-input-group">
+                    <input type="text" id="otpCode" class="otp-input" maxlength="6" placeholder="------" pattern="\d{6}"
+                        required autofocus autocomplete="one-time-code">
+                </div>
+                <button type="submit" id="btnSubmit" class="btn-submit">Xác nhận thanh toán</button>
+            </form>
+
+            <div class="resend-box">
+                Chưa nhận được mã?
+                <button type="button" id="btnResend" class="btn-resend">Gửi lại (<span id="timer">60</span>s)</button>
+            </div>
+
+            <div id="msg" class="message"></div>
+
+            <a href="fee_payment.html" class="back-link">← Quay lại trang thanh toán</a>
+        </div>
+    </main>
+
+    <!-- Container nạp footer -->
+    <div id="footer-container"></div>
+
+    <script>
+        // Load header / footer
+        async function loadComponents() {
+            try {
+                const [hRes, fRes] = await Promise.all([
+                    fetch('header.html').catch(() => null),
+                    fetch('footer.html').catch(() => null)
+                ]);
+                if (hRes && hRes.ok) document.getElementById('header-container').innerHTML = await hRes.text();
+                if (fRes && fRes.ok) document.getElementById('footer-container').innerHTML = await fRes.text();
+            } catch (e) {
+                console.warn('Lỗi load components', e);
+            }
+        }
+        loadComponents();
+        const ma_gd = localStorage.getItem('ma_gd');
+        const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+        const targetEmail = currentUser.email;
+        document.getElementById('targetEmail').textContent = targetEmail;
+        async function sendOtp() {
+            const msgEl = document.getElementById('msg');
+            msgEl.className = 'message success';
+            msgEl.textContent = 'Hệ thống đang gửi mã OTP đến email...';
+
+            try {
+                const res = await fetch('/api/otp/send-otp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ma_gd: ma_gd, email: targetEmail })
+                });
+                const data = await res.json();
+
+                if (res.ok && data.status === 'success') {
+                    msgEl.className = 'message success';
+                    msgEl.textContent = 'Đã gửi mã OTP vào email của bạn!';
+                    startTimer();
+                } else {
+                    msgEl.className = 'message error';
+                    msgEl.textContent = data.message || 'Lỗi gửi mã OTP.';
+                }
+            } catch (error) {
+                msgEl.className = 'message error';
+                msgEl.textContent = 'Không thể kết nối đến dịch vụ OTP (Port 8003).';
+            }
+        }
+
+        sendOtp();
+        let countdown = 60;
+        let timerInterval = null;
+        const btnResend = document.getElementById('btnResend');
+        const timerEl = document.getElementById('timer');
+
+        function startTimer() {
+            countdown = 60;
+            btnResend.disabled = true;
+            timerEl.textContent = countdown;
+            if (timerInterval) clearInterval(timerInterval);
+
+            timerInterval = setInterval(() => {
+                countdown--;
+                timerEl.textContent = countdown;
+                if (countdown <= 0) {
+                    clearInterval(timerInterval);
+                    btnResend.disabled = false;
+                    btnResend.textContent = 'Gửi lại mã';
+                }
+            }, 1000);
+        }
+        startTimer();
+
+        btnResend.addEventListener('click', () => {
+            sendOtp();
+        });
+
+        document.getElementById('otpForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const msgEl = document.getElementById('msg');
+            const otp = document.getElementById('otpCode').value.trim();
+            const btnSubmit = document.getElementById('btnSubmit');
+
+            if (otp.length !== 6) {
+                msgEl.className = 'message error';
+                msgEl.textContent = 'Vui lòng nhập đủ 6 chữ số OTP!';
+                return;
+            }
+
+            btnSubmit.disabled = true;
+            btnSubmit.textContent = 'Đang xác thực...';
+
+            try {
+
+                const res = await fetch('/api/otp/verify-otp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ma_gd: ma_gd, email: targetEmail, otp_input: otp })
+                });
+                const data = await res.json();
+
+                if (res.ok && data.status === 'success') {
+                    msgEl.className = 'message success';
+                    msgEl.textContent = 'Xác thực OTP thành công! Đang xử lý giao dịch...';
+                    setTimeout(async () => {
+                        try {
+                            const res = await fetch('/api/payment/payment', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ ma_gd: ma_gd, otp: otp, otp_input: otp })
+                            });
+                            const data = await res.json();
+                            if (res.ok && data.status === 'success') {
+                                window.location.href = "fee_payment.html?payment_success=true";
+                            } else {
+                                msgEl.className = 'message error';
+                                msgEl.textContent = data.message || 'Giao dịch thất bại!';
+                            }
+                        } catch (error) {
+                            msgEl.className = 'message error';
+                            msgEl.textContent = 'Lỗi kết nối tới dịch vụ thanh toán!';
+                        }
+                    }, 1500);
+                } else {
+                    msgEl.className = 'message error';
+                    msgEl.textContent = data.message || 'Mã OTP không chính xác hoặc đã hết hạn!';
+                }
+            } catch (err) {
+                msgEl.className = 'message error';
+                msgEl.textContent = 'Lỗi kết nối tới dịch vụ OTP!';
+            } finally {
+                btnSubmit.disabled = false;
+                btnSubmit.textContent = 'Xác nhận thanh toán';
+            }
+        });
+    </script>
+</body>
+
+</html>

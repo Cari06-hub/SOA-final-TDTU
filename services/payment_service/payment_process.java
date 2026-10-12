@@ -1,0 +1,363 @@
+package services.payment_service;
+
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.sql.*;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpHandler;
+import com.sun.net.httpserver.HttpExchange;
+
+public class payment_process {
+    private static Connection conn;
+
+    public static void main(String[] args) {
+        try {
+            conn = db_payment.getConnection();
+            HttpServer server = HttpServer.create(new InetSocketAddress(8004), 0);
+
+            server.createContext("/createPayment", new CreatePaymentHandler());
+
+            server.createContext("/payment", new ExecutePaymentHandler());
+
+            server.setExecutor(null);
+            server.start();
+            System.out.println("Payment Service dang chay tai: http://localhost:8004");
+        } catch (Exception e) {
+            System.err.println("Loi khoi tao server: " + e.getMessage());
+        }
+    }
+
+    // Helper: Trich xuat gia tri tu chuoi JSON an toan, khong bi loi split
+    public static String getJsonValue(String json, String key) {
+        Pattern pattern = Pattern.compile("\"" + key + "\"\\s*:\\s*\"?([^,\"}]+)\"?");
+        Matcher matcher = pattern.matcher(json);
+        if (matcher.find()) {
+            return matcher.group(1).trim();
+        }
+        return "";
+    }
+
+    private static void sendResponse(HttpExchange exchange, int statusCode, String responseJson) throws IOException {
+        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=UTF-8");
+        exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
+        exchange.getResponseHeaders().set("Access-Control-Allow-Methods", "POST, OPTIONS");
+        exchange.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type");
+
+        byte[] bytes = responseJson.getBytes(StandardCharsets.UTF_8);
+        exchange.sendResponseHeaders(statusCode, bytes.length);
+        OutputStream os = exchange.getResponseBody();
+        os.write(bytes);
+        os.close();
+    }
+
+    static class CreatePaymentHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
+            exchange.getResponseHeaders().set("Access-Control-Allow-Methods", "POST, OPTIONS");
+            exchange.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type");
+
+            if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
+                exchange.sendResponseHeaders(200, -1);
+                return;
+            }
+
+            if ("POST".equalsIgnoreCase(exchange.getRequestMethod())) {
+                InputStream is = exchange.getRequestBody();
+                String body = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+
+                try {
+                    System.out.println("Nhan createPayment: " + body);
+                    String userIdStr = getJsonValue(body, "userId");
+                    String amountStr = getJsonValue(body, "amount");
+                    String maHp = getJsonValue(body, "ma_hp");
+
+                    if (userIdStr.isEmpty() || amountStr.isEmpty() || maHp.isEmpty()) {
+                        sendResponse(exchange, 400,
+                                "{\"status\":\"error\", \"message\":\"Thiếu thông tin userId, amount hoặc ma_hp\"}");
+                        return;
+                    }
+
+                    int userId = (int) Math.round(Double.parseDouble(userIdStr));
+                    long amount = Math.round(Double.parseDouble(amountStr));
+
+                    String maGd = createPayment(generateMaGd(), userId, amount, maHp);
+                    if (maGd != null) {
+                        String res = String.format("{\"status\":\"success\", \"maGd\":\"%s\"}", maGd);
+                        sendResponse(exchange, 200, res);
+                    } else {
+                        sendResponse(exchange, 400,
+                                "{\"status\":\"error\", \"message\":\"Học phí đang được xử lý hoặc đã thanh toán\"}");
+                    }
+                } catch (Exception e) {
+                    System.err.println("Loi tao giao dich: " + e.getMessage());
+                    sendResponse(exchange, 400,
+                            "{\"status\":\"error\", \"message\":\"Dữ liệu không hợp lệ: " + e.getMessage() + "\"}");
+                }
+            } else {
+                exchange.sendResponseHeaders(405, -1);
+            }
+        }
+    }
+
+    static class ExecutePaymentHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
+            exchange.getResponseHeaders().set("Access-Control-Allow-Methods", "POST, OPTIONS");
+            exchange.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type");
+
+            if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
+                exchange.sendResponseHeaders(200, -1);
+                return;
+            }
+
+            if ("POST".equalsIgnoreCase(exchange.getRequestMethod())) {
+                InputStream is = exchange.getRequestBody();
+                String body = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+
+                String maGd = getJsonValue(body, "ma_gd");
+                String otpInput = getJsonValue(body, "otp_input");
+                if (otpInput.isEmpty()) {
+                    otpInput = getJsonValue(body, "otp");
+                }
+                if (maGd.isEmpty()) {
+                    maGd = getJsonValue(body, "maGd");
+                }
+
+                if (maGd.isEmpty()) {
+                    sendResponse(exchange, 400, "{\"status\":\"error\", \"message\":\"Thiếu mã giao dịch\"}");
+                    return;
+                }
+                if (!verifyOtpService(maGd, otpInput)) {
+                    sendResponse(exchange, 400,
+                            "{\"status\":\"error\",\"message\":\"OTP khong hop le hoac da het han\"}");
+                    return;
+                }
+
+                boolean transaction = executePaymentTransaction(maGd);
+                if (transaction) {
+                    String res = String.format("{\"status\":\"success\", \"ma_gd\":\"%s\"}", maGd);
+                    sendResponse(exchange, 200, res);
+                } else {
+                    sendResponse(exchange, 400,
+                            "{\"status\":\"error\", \"message\":\"Giao dịch thất bại hoặc đã hoàn tất\"}");
+                }
+            } else {
+                exchange.sendResponseHeaders(405, -1);
+            }
+        }
+    }
+
+    public static String generateMaGd() {
+        try {
+            String sql = "SELECT MAX(ma_gd) FROM GiaoDich";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ResultSet rs = ps.executeQuery();
+                if (rs.next()) {
+                    String maGd = rs.getString(1);
+                    if (maGd != null && maGd.startsWith("GD")) {
+                        return "GD" + (Integer.parseInt(maGd.substring(2)) + 1);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("Loi khi sinh ma giao dich: " + e.getMessage());
+        }
+        return "GD1";
+    }
+
+    public static boolean isPaymentProcessingOrSuccessed(String ma_hp) {
+        try {
+            String sql = "SELECT trang_thai FROM GiaoDich WHERE ma_hp = ? ORDER BY id DESC";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, ma_hp);
+                ResultSet rs = ps.executeQuery();
+                if (rs.next()) {
+                    return rs.getString("trang_thai").equals("PROCESSING") ||
+                            rs.getString("trang_thai").equals("SUCCESS");
+                }
+            }
+            return false;
+        } catch (Exception e) {
+            System.err.println("Loi khi kiem tra trang thai giao dich: " + e.getMessage());
+            return false;
+        }
+    }
+
+    public static String createPayment(String maGd, int userId, long amount, String ma_hp) {
+        try {
+            if (isPaymentProcessingOrSuccessed(ma_hp)) {
+                return null;
+            }
+            String sql = "INSERT INTO GiaoDich (ma_gd, user_id, so_tien, ma_hp, trang_thai) VALUES (?, ?, ?, ?, 'PROCESSING')";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, maGd);
+                ps.setInt(2, userId);
+                ps.setLong(3, amount);
+                ps.setString(4, ma_hp);
+                ps.executeUpdate();
+            }
+            return maGd;
+        } catch (Exception e) {
+            System.err.println("Loi khi tao giao dich: " + e.getMessage());
+            return null;
+        }
+    }
+
+    public static boolean failedTransaction(String maGd) {
+        try {
+            String sql = "UPDATE GiaoDich SET trang_thai = 'FAILED' WHERE ma_gd = ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, maGd);
+                ps.executeUpdate();
+            }
+            return true;
+        } catch (Exception e) {
+            System.err.println("Loi khi cap nhat trang thai giao dich: " + e.getMessage());
+            return false;
+        }
+    }
+
+    public static boolean executePaymentTransaction(String maGd) {
+        try {
+            conn.setAutoCommit(false);
+            String sql = "SELECT * FROM GiaoDich WHERE ma_gd = ?";
+            String trang_thai = "";
+            int user_id = 0;
+            long amount = 0;
+            String ma_hp = "";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, maGd);
+                ResultSet rs = ps.executeQuery();
+                if (rs.next()) {
+                    trang_thai = rs.getString("trang_thai");
+                    user_id = rs.getInt("user_id");
+                    amount = rs.getLong("so_tien");
+                    ma_hp = rs.getString("ma_hp");
+                } else {
+                    conn.rollback();
+                    return false;
+                }
+            }
+
+            if (!"PROCESSING".equalsIgnoreCase(trang_thai)) {
+                conn.rollback();
+                return false;
+            }
+
+            if (isFeePaid(ma_hp)) {
+                conn.rollback();
+                failedTransaction(maGd);
+                return false;
+            }
+
+            if (!deductBalance(user_id, amount)) {
+                conn.rollback();
+                failedTransaction(maGd);
+                return false;
+            }
+
+            if (!updateFeeStatus(ma_hp)) {
+                conn.rollback();
+                failedTransaction(maGd);
+                return false;
+            }
+
+            String updateSql = "UPDATE GiaoDich SET trang_thai='SUCCESS' WHERE ma_gd = ?";
+            try (PreparedStatement ps = conn.prepareStatement(updateSql)) {
+                ps.setString(1, maGd);
+                ps.executeUpdate();
+            }
+            conn.commit();
+            return true;
+        } catch (Exception e) {
+            System.err.println("Loi khi thuc hien giao dich thanh toan: " + e.getMessage());
+            try {
+                conn.rollback();
+            } catch (SQLException ignored) {
+            }
+            return false;
+        } finally {
+            try {
+                conn.setAutoCommit(true);
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+
+    public static boolean isFeePaid(String ma_hp) {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:8002/check_fee_status.php?ma_hp=" + ma_hp))
+                .build();
+        try {
+            HttpResponse<String> response = HttpClient.newHttpClient().send(request,
+                    HttpResponse.BodyHandlers.ofString());
+            return response.body().contains("\"isPaid\":true") || response.body().contains("DA_THANH_TOAN");
+        } catch (Exception ignored) {
+            System.err.println("Loi khi kiem tra trang thai hoc phi tren ca IPv6 va IPv4");
+            return false;
+        }
+    }
+
+    public static boolean updateFeeStatus(String ma_hp) {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:8002/updateFee.php?ma_hp=" + ma_hp))
+                .build();
+        try {
+            HttpResponse<String> response = HttpClient.newHttpClient().send(request,
+                    HttpResponse.BodyHandlers.ofString());
+            return response.body().contains("success");
+        } catch (Exception ignored) {
+            System.err.println("Loi khi cap nhat trang thai hoc phi tren ca IPv6 va IPv4");
+            return false;
+        }
+    }
+
+    public static boolean verifyOtpService(String ma_gd, String otp) {
+        String payload = String.format("{\"ma_gd\":\"%s\",\"otp_input\":\"%s\"}", ma_gd, otp);
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:8003/verify-otp"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(payload))
+                .build();
+        try {
+            HttpResponse<String> response = HttpClient.newHttpClient().send(request,
+                    HttpResponse.BodyHandlers.ofString());
+            return response.body().contains("\"status\":\"success\"");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static boolean deductBalance(int userId, long amount) {
+        String[] urls = {
+                "http://[::1]:8001/deduct_balance.php",
+                "http://127.0.0.1:8001/deduct_balance.php"
+        };
+        String payLoad = String.format("{\"user_id\":%d, \"amount\":%d}", userId, amount);
+        HttpClient client = HttpClient.newHttpClient();
+        for (String url : urls) {
+            try {
+                HttpRequest request = HttpRequest.newBuilder()
+                        .uri(URI.create(url))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(payLoad)).build();
+                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                return response.statusCode() == 200 && response.body().contains("success");
+            } catch (Exception ignored) {
+            }
+        }
+        System.err.println("Loi goi API tru tien tren ca IPv6 va IPv4");
+        return false;
+    }
+}
