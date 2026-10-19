@@ -29,8 +29,13 @@ try{
         ]);
    
     }
+    else {
+        http_response_code(404);
+        echo json_encode(["message" => "Không tìm thấy thông tin học phí"]);
+    }
     
 }
 catch (PDOException $e){
-    echo "lỗi truy vấn";
+    http_response_code(500);
+    echo json_encode(["message" => "lỗi truy vấn"]);
 }

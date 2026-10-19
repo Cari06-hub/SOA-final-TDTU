@@ -176,18 +176,16 @@ public class payment_process {
         return "GD1";
     }
 
-    public static boolean isPaymentProcessingOrSuccessed(String ma_hp) {
+    public static boolean isPaymentProcessing(String ma_hp, int user_id) {
         try {
-            String sql = "SELECT trang_thai FROM GiaoDich WHERE ma_hp = ? ORDER BY id DESC";
+            String sql = "SELECT id FROM GiaoDich WHERE ma_hp = ? AND user_id != ? AND trang_thai='PROCESSING'";
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, ma_hp);
+                ps.setInt(2, user_id);
                 ResultSet rs = ps.executeQuery();
-                if (rs.next()) {
-                    return rs.getString("trang_thai").equals("PROCESSING") ||
-                            rs.getString("trang_thai").equals("SUCCESS");
-                }
+                return rs.next();
             }
-            return false;
+
         } catch (Exception e) {
             System.err.println("Loi khi kiem tra trang thai giao dich: " + e.getMessage());
             return false;
@@ -196,8 +194,17 @@ public class payment_process {
 
     public static String createPayment(String maGd, int userId, long amount, String ma_hp) {
         try {
-            if (isPaymentProcessingOrSuccessed(ma_hp)) {
+            if (isFeePaid(ma_hp)) {
                 return null;
+            }
+            if (isPaymentProcessing(ma_hp, userId)) {
+                return null;
+            }
+            String cancelSql = "UPDATE GiaoDich SET trang_thai = 'FAILED' WHERE ma_hp = ? AND   user_id = ? AND trang_thai='PROCESSING'";
+            try (PreparedStatement ps = conn.prepareStatement(cancelSql)) {
+                ps.setString(1, ma_hp);
+                ps.setInt(2, userId);
+                ps.executeUpdate();
             }
             String sql = "INSERT INTO GiaoDich (ma_gd, user_id, so_tien, ma_hp, trang_thai) VALUES (?, ?, ?, ?, 'PROCESSING')";
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -240,36 +247,35 @@ public class payment_process {
                 ps.setString(1, maGd);
                 ResultSet rs = ps.executeQuery();
                 if (rs.next()) {
-                    trang_thai = rs.getString("trang_thai");
                     user_id = rs.getInt("user_id");
                     amount = rs.getLong("so_tien");
                     ma_hp = rs.getString("ma_hp");
                 } else {
                     conn.rollback();
+                    System.err.println("DEBUG: không tìm thấy mã giao dịch");
                     return false;
                 }
-            }
-
-            if (!"PROCESSING".equalsIgnoreCase(trang_thai)) {
-                conn.rollback();
-                return false;
             }
 
             if (isFeePaid(ma_hp)) {
                 conn.rollback();
                 failedTransaction(maGd);
+                System.err.println("DEBUG: học phí đã được thanh toán");
                 return false;
             }
 
             if (!deductBalance(user_id, amount)) {
                 conn.rollback();
                 failedTransaction(maGd);
+                System.err.println("DEBUG: không trừ được tiền");
                 return false;
             }
 
             if (!updateFeeStatus(ma_hp)) {
+                refundBalance(user_id, amount);
                 conn.rollback();
                 failedTransaction(maGd);
+                System.err.println("DEBUG: không cập nhật được trạng thái học phí");
                 return false;
             }
 
@@ -295,23 +301,40 @@ public class payment_process {
         }
     }
 
-    public static boolean isFeePaid(String ma_hp) {
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create("http://localhost:8002/check_fee_status.php?ma_hp=" + ma_hp))
+    public static void refundBalance(int user_id, long amount) {
+        String payload = String.format("{\"user_id\":%d,\"amount\":%d}", user_id, amount);
+        HttpRequest request = HttpRequest.newBuilder().uri(URI.create("http://[::1]:8001/refund_balance.php"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(payload))
                 .build();
         try {
             HttpResponse<String> response = HttpClient.newHttpClient().send(request,
                     HttpResponse.BodyHandlers.ofString());
-            return response.body().contains("\"isPaid\":true") || response.body().contains("DA_THANH_TOAN");
-        } catch (Exception ignored) {
-            System.err.println("Loi khi kiem tra trang thai hoc phi tren ca IPv6 va IPv4");
-            return false;
+            System.out.println("Refund result: " + response.body());
+        } catch (Exception e) {
+            System.err.println("Error while refunding balance: " + e.getMessage());
         }
+    }
+
+    public static boolean isFeePaid(String ma_hp) {
+        String url = "http://[::1]:8002/check_fee_status.php?ma_hp=" + ma_hp;
+        try {
+            HttpRequest request = HttpRequest.newBuilder().uri(URI.create(url)).build();
+            HttpResponse<String> response = HttpClient.newHttpClient().send(request,
+                    HttpResponse.BodyHandlers.ofString());
+            System.out.println("[DEBUG isFeePaid | Nhận từ Fee Service: " + response.body() + "]");
+            return response.body().contains("\"isPaid\":true");
+        } catch (Exception ignored) {
+        }
+
+        System.err.println("Loi khi kiem tra trang thai hoc phi tren ca IPv6 va IPv4");
+        return false;
     }
 
     public static boolean updateFeeStatus(String ma_hp) {
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create("http://localhost:8002/updateFee.php?ma_hp=" + ma_hp))
+                .uri(URI.create("http://[::1]:8002/updateFee.php?ma_hp=" + ma_hp))
+                .header("Content-Type", "application/json")
                 .build();
         try {
             HttpResponse<String> response = HttpClient.newHttpClient().send(request,

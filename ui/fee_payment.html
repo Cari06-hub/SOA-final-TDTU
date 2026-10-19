@@ -304,7 +304,7 @@
 
         async function confirm() {
             try {
-                const res = await fetch("/api/payment/createPayment", {
+                const res = await fetch("/api/v1/payments", {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
@@ -343,17 +343,17 @@
             }
 
             try {
-                const res = await fetch(`/api/fee/lookup.php?mssv=${encodeURIComponent(mssv)}`).catch(() => null);
+                const res = await fetch(`/api/v1/fees/students/${encodeURIComponent(mssv)}`).catch(() => null);
                 let data = null;
                 if (res && res.ok) {
                     data = await res.json();
                 }
-                const hocPhi = data.data;
-
-                if (!data) {
+                if (!data || !data.data) {
                     showAlert("Không tìm thấy dữ liệu sinh viên với MSSV: " + mssv);
+                    return;
                 }
-                else if (hocPhi.trang_thai_thanh_toan == "DA_THANH_TOAN" || hocPhi.so_tien_can_thanh_toan === 0) {
+                const hocPhi = data.data;
+                if (hocPhi.trang_thai_thanh_toan == "DA_THANH_TOAN" || hocPhi.so_tien_can_thanh_toan === 0) {
                     showAlert("Sinh viên đã hoàn tất học phí, không có khoản cần thanh toán.");
                 } else {
                     document.getElementById('studentName').value = hocPhi.ho_ten_sv;

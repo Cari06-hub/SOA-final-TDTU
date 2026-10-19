@@ -1,9 +1,25 @@
-# gateway.py (Chạy tại root: python gateway.py)
 import http.server
 import urllib.request
 import urllib.error
+import re
 
 PORT = 8000
+REST_MAP = [
+    # Auth
+    (r"^/api/v1/auth/login/?$", "http://localhost:8001/login.php"),
+    (r"^/api/v1/auth/users/([^/]+)/deduct/?$", r"http://localhost:8001/deduct_balance.php"),
+    (r"^/api/v1/auth/users/([^/]+)/refund/?$", r"http://localhost:8001/refund_balance.php"),
+    # Fee
+    (r"^/api/v1/fees/students/([^/]+)/?$", r"http://localhost:8002/lookup.php?mssv=\1"),
+    (r"^/api/v1/fees/([^/]+)/status/?$", r"http://localhost:8002/check_fee_status.php?ma_hp=\1"),
+    (r"^/api/v1/fees/([^/]+)/?$", r"http://localhost:8002/updateFee.php?ma_hp=\1"),
+    # OTP
+    (r"^/api/v1/otp/send/?$", "http://localhost:8003/send-otp"),
+    (r"^/api/v1/otp/verify/?$", "http://localhost:8003/verify-otp"),
+    # Payment
+    (r"^/api/v1/payments/?$", "http://localhost:8004/createPayment"),
+    (r"^/api/v1/payments/confirm/?$", "http://localhost:8004/payment"),
+]
 ROUTES = {
     "/api/auth": "http://localhost:8001",
     "/api/fee": "http://localhost:8002",
@@ -24,40 +40,52 @@ class GatewayHandler(http.server.SimpleHTTPRequestHandler):
         self._proxy()
 
     def do_POST(self): self._proxy()
+    def do_PATCH(self): self._proxy()
     def do_OPTIONS(self): self._proxy()
 
-    def _proxy(self):
+    def _resolve_dest_url(self, path):
+        # 1. Kiem tra RESTful URL
+        for pattern, replacement in REST_MAP:
+            if re.match(pattern, path):
+                return re.sub(pattern, replacement, path)
+        # 2. Fallback cho cac URL legacy
         for prefix, target_host in ROUTES.items():
-            if self.path.startswith(prefix):
-                dest_url = target_host + self.path[len(prefix):]
-                content_len = int(self.headers.get('Content-Length', 0))
-                body = self.rfile.read(content_len) if content_len > 0 else None
-                
-                req = urllib.request.Request(dest_url, data=body, method=self.command)
-                for k, v in self.headers.items():
-                    if k.lower() not in ['host', 'content-length']:
-                        req.add_header(k, v)
-                try:
-                    with urllib.request.urlopen(req) as resp:
-                        self.send_response(resp.status)
-                        for k, v in resp.headers.items():
-                            self.send_header(k, v)
-                        self.end_headers()
-                        self.wfile.write(resp.read())
-                except urllib.error.HTTPError as e:
-                    self.send_response(e.code)
-                    for k, v in e.headers.items():
-                        self.send_header(k, v)
-                    self.end_headers()
-                    self.wfile.write(e.read())
-                except Exception as e:
-                    self.send_response(502)
-                    self.end_headers()
-                    self.wfile.write(f"Bad Gateway: {str(e)}".encode("utf-8"))
-                return
-        
-        super().do_GET()
+            if path.startswith(prefix):
+                return target_host + path[len(prefix):]
+        return None
 
+    def _proxy(self):
+        # Kiem tra ca RESTful va legacy routes
+        dest_url = self._resolve_dest_url(self.path)
+        if not dest_url:
+            super().do_GET()
+            return
+
+        content_len = int(self.headers.get('Content-Length', 0))
+        body = self.rfile.read(content_len) if content_len > 0 else None
+        
+        req = urllib.request.Request(dest_url, data=body, method=self.command)
+        for k, v in self.headers.items():
+            if k.lower() not in ['host', 'content-length']:
+                req.add_header(k, v)
+        try:
+            with urllib.request.urlopen(req) as resp:
+                self.send_response(resp.status)
+                for k, v in resp.headers.items():
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(resp.read())
+        except urllib.error.HTTPError as e:
+            self.send_response(e.code)
+            for k, v in e.headers.items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(e.read())
+        except Exception as e:
+            self.send_response(502)
+            self.end_headers()
+            self.wfile.write(f'{{"status":"error","message":"Bad Gateway: {str(e)}"}}'.encode("utf-8"))
+                
 if __name__ == "__main__":
     print(f"API Gateway dang chay tai: http://localhost:{PORT}")
     http.server.HTTPServer(("", PORT), GatewayHandler).serve_forever()

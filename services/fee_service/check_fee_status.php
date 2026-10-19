@@ -8,9 +8,11 @@ require_once 'db_fee.php';
 
 $ma_hp = $_GET['ma_hp'];
 
-$sql = "SELECT trang_thai_thanh_toan FROM HocPhi WHERE ma_hp = ? FOR UPDATE";
+$sql = "SELECT trang_thai_thanh_toan FROM HocPhi WHERE ma_hp = ?";
+$pdo = database::getConnection();
 try {
-    $pdo = database::getConnection();
+
+    
     $stmt = $pdo->prepare($sql); 
     $stmt->execute([$ma_hp]);
     $result = $stmt->fetch(PDO::FETCH_ASSOC);

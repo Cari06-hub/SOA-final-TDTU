@@ -1,0 +1,42 @@
+<?php
+
+header("Access-Control-Allow-Origin: *");
+header("Access-Control-Allow-Methods: POST, OPTIONS");
+header("Access-Control-Allow-Headers: Content-Type");
+header("Content-Type: application/json; charset=UTF-8");
+
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(200);
+    exit();
+}
+
+require_once "db_auth.php";
+
+$input = json_decode(file_get_contents("php://input"), true);
+$userId = $input['user_id'] ?? null;
+$amount = $input['amount'] ?? 0;
+
+if (!$userId) {
+    http_response_code(400);
+    echo json_encode(["status" => "error", "message" => "Dữ liệu hoàn tiền không hợp lệ"]);
+    exit();
+}
+
+$db = database::getConnection();
+try {
+    $db->beginTransaction();
+
+
+    $updateStmt = $db->prepare("UPDATE TaiKhoan SET so_du_kha_dung = so_du_kha_dung + ? WHERE id = ?");
+    $updateStmt->execute([$amount, $userId]);
+
+    $db->commit();
+    echo json_encode(["status" => "success", "message" => "Cộng tiền thành công"]);
+} catch (Exception $e) {
+    if ($db->inTransaction()) {
+        $db->rollBack();
+    }
+    http_response_code(500);
+    echo json_encode(["status" => "error", "message" => $e->getMessage()]);
+}
+exit();

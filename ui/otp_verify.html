@@ -278,48 +278,26 @@
 
             btnSubmit.disabled = true;
             btnSubmit.textContent = 'Đang xác thực...';
-
             try {
-
-                const res = await fetch('/api/otp/verify-otp', {
+                const res = await fetch('/api/v1/payments/confirm', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ma_gd: ma_gd, email: targetEmail, otp_input: otp })
+                    body: JSON.stringify({ ma_gd: ma_gd, otp_input: otp })
                 });
                 const data = await res.json();
-
                 if (res.ok && data.status === 'success') {
-                    msgEl.className = 'message success';
-                    msgEl.textContent = 'Xác thực OTP thành công! Đang xử lý giao dịch...';
-                    setTimeout(async () => {
-                        try {
-                            const res = await fetch('/api/payment/payment', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ ma_gd: ma_gd, otp: otp, otp_input: otp })
-                            });
-                            const data = await res.json();
-                            if (res.ok && data.status === 'success') {
-                                window.location.href = "fee_payment.html?payment_success=true";
-                            } else {
-                                msgEl.className = 'message error';
-                                msgEl.textContent = data.message || 'Giao dịch thất bại!';
-                            }
-                        } catch (error) {
-                            msgEl.className = 'message error';
-                            msgEl.textContent = 'Lỗi kết nối tới dịch vụ thanh toán!';
-                        }
-                    }, 1500);
+                    window.location.href = "fee_payment.html?payment_success=true";
                 } else {
                     msgEl.className = 'message error';
-                    msgEl.textContent = data.message || 'Mã OTP không chính xác hoặc đã hết hạn!';
+                    msgEl.textContent = data.message || 'Giao dịch thất bại!';
+                    btnSubmit.disabled = false;
+                    btnSubmit.textContent = 'Xác nhận';
                 }
-            } catch (err) {
+            } catch (error) {
                 msgEl.className = 'message error';
-                msgEl.textContent = 'Lỗi kết nối tới dịch vụ OTP!';
-            } finally {
+                msgEl.textContent = 'Lỗi kết nối tới dịch vụ thanh toán!';
                 btnSubmit.disabled = false;
-                btnSubmit.textContent = 'Xác nhận thanh toán';
+                btnSubmit.textContent = 'Xác nhận';
             }
         });
     </script>

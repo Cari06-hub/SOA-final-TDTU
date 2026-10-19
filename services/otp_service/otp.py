@@ -21,7 +21,6 @@ class SendOtpRequest(BaseModel):
     email: str
 class VerifyOtpRequest(BaseModel):
     ma_gd : str
-    email : str
     otp_input : str 
 
 @app.post("/send-otp")
@@ -41,7 +40,7 @@ async def send_otp(req: SendOtpRequest):
 async def verify_otp(req: VerifyOtpRequest):
     try: 
         otp_generator = otp_service()
-        if otp_generator.verify_otp(req.email, req.ma_gd, req.otp_input):
+        if otp_generator.verify_otp(req.ma_gd, req.otp_input):
             return {"status": "success"}
         else:
             return {"status": "fail"}
@@ -98,14 +97,14 @@ class otp_service:
 
 
 
-    def verify_otp(self, email, ma_gd,otp_input):
-        self.cursor.execute("SELECT otp_code, thoi_gian_het_han,da_su_dung FROM PaymentOtp WHERE email = %s AND ma_gd = %s ORDER BY id DESC LIMIT 1 ", (email,ma_gd))
+    def verify_otp(self, ma_gd: str,otp_input:str):
+        self.cursor.execute("SELECT otp_code, thoi_gian_het_han,da_su_dung FROM PaymentOtp WHERE ma_gd = %s ORDER BY id DESC LIMIT 1 ", (ma_gd,))
         otp_db = self.cursor.fetchone()
         print(f"DEBUG: Nhập={otp_input} | DB={otp_db['otp_code'] if otp_db else None}")
         print(f"DEBUG: Hết hạn={otp_db['thoi_gian_het_han']} | Hiện tại={datetime.now()}")
         
-        if otp_input == otp_db['otp_code'] and otp_db['da_su_dung'] == False and otp_db['thoi_gian_het_han'] > datetime.now():
-            self.cursor.execute("UPDATE PaymentOtp SET da_su_dung = TRUE WHERE email = %s AND ma_gd = %s ", (email,ma_gd))
+        if otp_db and otp_input == otp_db['otp_code'] and otp_db['da_su_dung'] == False and otp_db['thoi_gian_het_han'] > datetime.now():
+            self.cursor.execute("UPDATE PaymentOtp SET da_su_dung = TRUE WHERE ma_gd = %s ", (ma_gd,))
             self.conn.commit()
             return True
         else:
