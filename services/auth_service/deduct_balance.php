@@ -30,8 +30,19 @@ try {
     $db->beginTransaction();
 
 
-    $updateStmt = $db->prepare("UPDATE TaiKhoan SET so_du_kha_dung = so_du_kha_dung - ? WHERE id = ?");
-    $updateStmt->execute([$amount, $userId]);
+    $updateStmt = $db->prepare(
+        "UPDATE TaiKhoan
+         SET so_du_kha_dung = so_du_kha_dung - ?
+         WHERE id = ? AND so_du_kha_dung >= ?"
+    );
+    $updateStmt->execute([$amount, $userId, $amount]);
+
+    if ($updateStmt->rowCount() === 0) {
+        $db->rollBack();
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "Số dư không đủ hoặc tài khoản không tồn tại"]);
+        exit();
+    }
 
     $db->commit();
     echo json_encode(["status" => "success", "message" => "Trừ tiền thành công"]);

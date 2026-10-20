@@ -46,6 +46,37 @@
         }
       }
     },
+    "/api/v1/auth/users": {
+      "post": {
+        "tags": ["Authentication"],
+        "operationId": "createUser",
+        "summary": "Tạo tài khoản người dùng",
+        "description": "Tạo tài khoản mới với số dư ban đầu bằng 0. Mật khẩu được băm trước khi lưu.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["username", "password", "ho_ten"],
+                "properties": {
+                  "username": { "type": "string", "maxLength": 50, "example": "sinhvien01" },
+                  "password": { "type": "string", "format": "password", "example": "MatKhauAnToan123" },
+                  "ho_ten": { "type": "string", "maxLength": 100, "example": "Nguyễn Văn A" },
+                  "sdt": { "type": "string", "maxLength": 15, "example": "0909123456" },
+                  "email": { "type": "string", "format": "email", "maxLength": 100, "example": "sinhvien@example.com" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Tạo tài khoản thành công" },
+          "400": { "description": "Dữ liệu không hợp lệ hoặc thiếu trường bắt buộc" },
+          "409": { "description": "Username hoặc email đã được sử dụng" }
+        }
+      }
+    },
     "/api/v1/auth/users/{mssv}/deduct": {
       "post": {
         "tags": ["Balance"],

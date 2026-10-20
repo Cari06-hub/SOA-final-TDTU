@@ -8,9 +8,12 @@ PORT = 8000
 REST_MAP = [
     # Auth
     (r"^/api/v1/auth/login/?$", "http://localhost:8001/login.php"),
+    (r"^/api/v1/auth/users/?$", "http://localhost:8001/createUser.php"),
     (r"^/api/v1/auth/users/([^/]+)/deduct/?$", r"http://localhost:8001/deduct_balance.php"),
     (r"^/api/v1/auth/users/([^/]+)/refund/?$", r"http://localhost:8001/refund_balance.php"),
     # Fee
+    (r"^/api/v1/fees/?$", "http://localhost:8002/createFee.php"),
+    (r"^/api/v1/fees/students/?$", "http://localhost:8002/createStudent.php"),
     (r"^/api/v1/fees/students/([^/]+)/?$", r"http://localhost:8002/lookup.php?mssv=\1"),
     (r"^/api/v1/fees/([^/]+)/status/?$", r"http://localhost:8002/check_fee_status.php?ma_hp=\1"),
     (r"^/api/v1/fees/([^/]+)/?$", r"http://localhost:8002/updateFee.php?ma_hp=\1"),

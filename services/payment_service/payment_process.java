@@ -138,7 +138,7 @@ public class payment_process {
                     int userId = (int) Math.round(Double.parseDouble(userIdStr));
                     long amount = Math.round(Double.parseDouble(amountStr));
 
-                    String maGd = createPayment(generateMaGd(), userId, amount, maHp);
+                    String maGd = createPayment(generateMaGd(), userId, amount, maHp, token);
                     if (maGd != null) {
                         String res = String.format("{\"status\":\"success\", \"maGd\":\"%s\"}", maGd);
                         sendResponse(exchange, 200, res);
@@ -193,13 +193,13 @@ public class payment_process {
                     sendResponse(exchange, 400, "{\"status\":\"error\", \"message\":\"Thiếu mã giao dịch\"}");
                     return;
                 }
-                if (!verifyOtpService(maGd, otpInput)) {
+                if (!verifyOtpService(maGd, otpInput, token)) {
                     sendResponse(exchange, 400,
                             "{\"status\":\"error\",\"message\":\"OTP khong hop le hoac da het han\"}");
                     return;
                 }
 
-                boolean transaction = executePaymentTransaction(maGd);
+                boolean transaction = executePaymentTransaction(maGd, token);
                 if (transaction) {
                     String res = String.format("{\"status\":\"success\", \"ma_gd\":\"%s\"}", maGd);
                     sendResponse(exchange, 200, res);
@@ -247,9 +247,9 @@ public class payment_process {
         }
     }
 
-    public static String createPayment(String maGd, int userId, long amount, String ma_hp) {
+    public static String createPayment(String maGd, int userId, long amount, String ma_hp, String token) {
         try {
-            if (isFeePaid(ma_hp)) {
+            if (isFeePaid(ma_hp, token)) {
                 return null;
             }
             if (isPaymentProcessing(ma_hp, userId)) {
@@ -290,7 +290,7 @@ public class payment_process {
         }
     }
 
-    public static boolean executePaymentTransaction(String maGd) {
+    public static boolean executePaymentTransaction(String maGd, String token) {
         try {
             conn.setAutoCommit(false);
             String sql = "SELECT * FROM GiaoDich WHERE ma_gd = ?";
@@ -312,22 +312,22 @@ public class payment_process {
                 }
             }
 
-            if (isFeePaid(ma_hp)) {
+            if (isFeePaid(ma_hp, token)) {
                 conn.rollback();
                 failedTransaction(maGd);
                 System.err.println("DEBUG: học phí đã được thanh toán");
                 return false;
             }
 
-            if (!deductBalance(user_id, amount)) {
+            if (!deductBalance(user_id, amount, token)) {
                 conn.rollback();
                 failedTransaction(maGd);
                 System.err.println("DEBUG: không trừ được tiền");
                 return false;
             }
 
-            if (!updateFeeStatus(ma_hp)) {
-                refundBalance(user_id, amount);
+            if (!updateFeeStatus(ma_hp, token)) {
+                refundBalance(user_id, amount, token);
                 conn.rollback();
                 failedTransaction(maGd);
                 System.err.println("DEBUG: không cập nhật được trạng thái học phí");
@@ -356,7 +356,7 @@ public class payment_process {
         }
     }
 
-    public static void refundBalance(int user_id, long amount) {
+    public static void refundBalance(int user_id, long amount, String token) {
         String payload = String.format("{\"user_id\":%d,\"amount\":%d}", user_id, amount);
         String[] urls = {
                 "http://[::1]:8001/refund_balance.php",
@@ -367,6 +367,7 @@ public class payment_process {
             try {
                 HttpRequest request = HttpRequest.newBuilder().uri(URI.create(url))
                         .header("Content-Type", "application/json")
+                        .header("Authorization", "Bearer " + token)
                         .POST(HttpRequest.BodyPublishers.ofString(payload))
                         .build();
                 HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
@@ -378,7 +379,9 @@ public class payment_process {
         System.err.println("Error while refunding balance");
     }
 
-    public static boolean isFeePaid(String ma_hp) {
+  
+
+    public static boolean isFeePaid(String ma_hp, String token) {
         String[] urls = {
                 "http://[::1]:8002/check_fee_status.php?ma_hp=" + ma_hp,
                 "http://127.0.0.1:8002/check_fee_status.php?ma_hp=" + ma_hp
@@ -386,7 +389,9 @@ public class payment_process {
         HttpClient client = HttpClient.newHttpClient();
         for (String url : urls) {
             try {
-                HttpRequest request = HttpRequest.newBuilder().uri(URI.create(url)).build();
+                HttpRequest request = HttpRequest.newBuilder().uri(URI.create(url))
+                        .header("Authorization", "Bearer " + token)
+                        .build();
                 HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
                 System.out.println("[DEBUG isFeePaid | Nhận từ Fee Service: " + response.body() + "]");
                 return response.body().contains("\"isPaid\":true");
@@ -396,8 +401,7 @@ public class payment_process {
         System.err.println("Loi khi kiem tra trang thai hoc phi tren ca IPv6 va IPv4");
         return false;
     }
-
-    public static boolean updateFeeStatus(String ma_hp) {
+    public static boolean updateFeeStatus(String ma_hp, String token) {
         String[] urls = {
                 "http://[::1]:8002/updateFee.php?ma_hp=" + ma_hp,
                 "http://127.0.0.1:8002/updateFee.php?ma_hp=" + ma_hp
@@ -408,6 +412,7 @@ public class payment_process {
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(url))
                         .header("Content-Type", "application/json")
+                        .header("Authorization", "Bearer " + token)
                         .build();
                 HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
                 return response.body().contains("success");
@@ -418,7 +423,7 @@ public class payment_process {
         return false;
     }
 
-    public static boolean verifyOtpService(String ma_gd, String otp) {
+    public static boolean verifyOtpService(String ma_gd, String otp, String token) {
         String payload = String.format("{\"ma_gd\":\"%s\",\"otp_input\":\"%s\"}", ma_gd, otp);
         String[] urls = {
                 "http://localhost:8003/verify-otp",
@@ -430,6 +435,7 @@ public class payment_process {
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(url))
                         .header("Content-Type", "application/json")
+                        .header("Authorization", "Bearer " + token)
                         .POST(HttpRequest.BodyPublishers.ofString(payload))
                         .build();
                 HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
@@ -440,7 +446,7 @@ public class payment_process {
         return false;
     }
 
-    public static boolean deductBalance(int userId, long amount) {
+    public static boolean deductBalance(int userId, long amount, String token) {
         String[] urls = {
                 "http://[::1]:8001/deduct_balance.php",
                 "http://127.0.0.1:8001/deduct_balance.php"
@@ -452,10 +458,18 @@ public class payment_process {
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(url))
                         .header("Content-Type", "application/json")
+                        .header("Authorization", "Bearer " + token)
                         .POST(HttpRequest.BodyPublishers.ofString(payLoad)).build();
                 HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-                return response.statusCode() == 200 && response.body().contains("success");
-            } catch (Exception ignored) {
+                boolean success = response.statusCode() == 200
+                        && response.body().contains("\"status\":\"success\"");
+                if (!success) {
+                    System.err.println("Auth service deduct balance failed (HTTP "
+                            + response.statusCode() + "): " + response.body());
+                }
+                return success;
+            } catch (Exception e) {
+                System.err.println("Auth service request failed for " + url + ": " + e.getMessage());
             }
         }
         System.err.println("Loi goi API tru tien tren ca IPv6 va IPv4");

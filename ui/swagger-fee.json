@@ -20,6 +20,68 @@
     }
   },
   "paths": {
+    "/api/v1/fees/students": {
+      "post": {
+        "tags": ["Sinh viên"],
+        "operationId": "createStudent",
+        "summary": "Tạo sinh viên",
+        "description": "Yêu cầu JWT. MSSV phải duy nhất.",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["mssv", "ho_ten_sv"],
+                "properties": {
+                  "mssv": { "type": "string", "maxLength": 20, "example": "52400200" },
+                  "ho_ten_sv": { "type": "string", "maxLength": 100, "example": "Nguyễn Văn A" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Tạo sinh viên thành công" },
+          "400": { "description": "Dữ liệu không hợp lệ" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" },
+          "409": { "description": "MSSV đã tồn tại" }
+        }
+      }
+    },
+    "/api/v1/fees": {
+      "post": {
+        "tags": ["Học phí"],
+        "operationId": "createFee",
+        "summary": "Tạo khoản học phí cho sinh viên",
+        "description": "Yêu cầu JWT. MSSV phải tồn tại trong danh sách sinh viên. Trạng thái ban đầu luôn là CHUA_THANH_TOAN.",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["ma_hp", "mssv", "so_tien_can_thanh_toan"],
+                "properties": {
+                  "ma_hp": { "type": "string", "maxLength": 50, "example": "HP_52400001_HK2" },
+                  "mssv": { "type": "string", "maxLength": 20, "example": "52400001" },
+                  "so_tien_can_thanh_toan": { "type": "number", "exclusiveMinimum": 0, "example": 12500000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Tạo học phí thành công" },
+          "400": { "description": "Dữ liệu không hợp lệ" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" },
+          "404": { "description": "Không tìm thấy sinh viên" },
+          "409": { "description": "Mã học phí đã tồn tại" }
+        }
+      }
+    },
     "/api/v1/fees/students/{mssv}": {
       "get": {
         "tags": ["Học phí"],
