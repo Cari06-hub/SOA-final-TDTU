@@ -11,4 +11,4 @@ timeout /t 2 >nul
 start "API Gateway (8000)" cmd /k "python gateway.py"
 
 timeout /t 1 >nul
-start http://localhost:8000/login.html
+start http://localhost:8000/docs.html
