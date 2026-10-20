@@ -9,10 +9,22 @@
     { "url": "http://localhost:8000", "description": "Qua API Gateway" },
     { "url": "http://localhost:8001", "description": "Trực tiếp Auth Service" }
   ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Nhập access_token lấy từ POST /api/v1/auth/login"
+      }
+    }
+  },
   "paths": {
     "/api/v1/auth/login": {
       "post": {
-        "summary": "Đăng nhập tài khoản sinh viên/admin",
+        "tags": ["Authentication"],
+        "summary": "Đăng nhập — lấy JWT access_token",
+        "description": "Không cần token. Sau khi đăng nhập thành công, copy access_token rồi nhấn **Authorize** ở trên để dùng cho các endpoint khác.",
         "requestBody": {
           "required": true,
           "content": {
@@ -29,14 +41,16 @@
           }
         },
         "responses": {
-          "200": { "description": "Đăng nhập thành công" },
+          "200": { "description": "Đăng nhập thành công — trả về access_token (JWT 2h)" },
           "401": { "description": "Sai tài khoản hoặc mật khẩu" }
         }
       }
     },
     "/api/v1/auth/users/{mssv}/deduct": {
       "post": {
+        "tags": ["Balance"],
         "summary": "Trừ số dư tài khoản sinh viên",
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string" }, "example": "20210001" }
         ],
@@ -46,8 +60,9 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["amount"],
+                "required": ["user_id", "amount"],
                 "properties": {
+                  "user_id": { "type": "integer", "example": 1 },
                   "amount": { "type": "number", "example": 5000000 }
                 }
               }
@@ -56,13 +71,16 @@
         },
         "responses": {
           "200": { "description": "Trừ tiền thành công" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" },
           "400": { "description": "Số dư không đủ hoặc lỗi trừ tiền" }
         }
       }
     },
     "/api/v1/auth/users/{mssv}/refund": {
       "post": {
+        "tags": ["Balance"],
         "summary": "Hoàn tiền số dư tài khoản",
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string" }, "example": "20210001" }
         ],
@@ -72,8 +90,9 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["amount"],
+                "required": ["user_id", "amount"],
                 "properties": {
+                  "user_id": { "type": "integer", "example": 1 },
                   "amount": { "type": "number", "example": 5000000 }
                 }
               }
@@ -81,7 +100,8 @@
           }
         },
         "responses": {
-          "200": { "description": "Hoàn tiền thành công" }
+          "200": { "description": "Hoàn tiền thành công" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" }
         }
       }
     }

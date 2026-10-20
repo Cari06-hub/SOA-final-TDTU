@@ -8,6 +8,8 @@
     body { margin: 0; background: #fafafa; }
     .topbar { background-color: #1a73e8 !important; }
     .topbar .download-url-wrapper { display: flex; align-items: center; }
+    /* Highlight ổ khóa màu vàng cho dễ thấy */
+    .authorization__btn svg { fill: #f5a623 !important; }
   </style>
 </head>
 <body>
@@ -18,14 +20,15 @@
     window.onload = () => {
       SwaggerUIBundle({
         urls: [
-          { url: "swagger-auth.json", name: "Auth Service (:8001)" },
-          { url: "swagger-fee.json", name: "Fee Service (:8002)" },
-          { url: "swagger-otp.json", name: "OTP Service (:8003)" },
+          { url: "swagger-auth.json",    name: "Auth Service (:8001)" },
+          { url: "swagger-fee.json",     name: "Fee Service (:8002)" },
+          { url: "swagger-otp.json",     name: "OTP Service (:8003)" },
           { url: "swagger-payment.json", name: "Payment Service (:8004)" }
         ],
         "urls.primaryName": "Auth Service (:8001)",
         dom_id: '#swagger-ui',
         deepLinking: true,
+        persistAuthorization: true,   // ← token giữ nguyên khi đổi tab service
         presets: [
           SwaggerUIBundle.presets.apis,
           SwaggerUIStandalonePreset

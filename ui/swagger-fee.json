@@ -9,32 +9,51 @@
     { "url": "http://localhost:8000", "description": "Qua API Gateway" },
     { "url": "http://localhost:8002", "description": "Trực tiếp Fee Service" }
   ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Nhập access_token lấy từ Auth Service (POST /api/v1/auth/login)"
+      }
+    }
+  },
   "paths": {
     "/api/v1/fees/students/{mssv}": {
       "get": {
+        "tags": ["Học phí"],
         "summary": "Tra cứu danh sách công nợ học phí theo MSSV",
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
-          { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string" }, "example": "20210001" }
+          { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string" }, "example": "52000001" }
         ],
         "responses": {
-          "200": { "description": "Lấy thông tin học phí thành công" }
+          "200": { "description": "Lấy thông tin học phí thành công" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" },
+          "404": { "description": "Không tìm thấy MSSV" }
         }
       }
     },
     "/api/v1/fees/{ma_hp}/status": {
       "get": {
+        "tags": ["Học phí"],
         "summary": "Kiểm tra trạng thái học phí (chua_thanh_toan / da_thanh_toan)",
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "ma_hp", "in": "path", "required": true, "schema": { "type": "string" }, "example": "HP01" }
         ],
         "responses": {
-          "200": { "description": "Trạng thái học phí" }
+          "200": { "description": "Trạng thái học phí" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" }
         }
       }
     },
     "/api/v1/fees/{ma_hp}": {
       "post": {
+        "tags": ["Học phí"],
         "summary": "Cập nhật trạng thái học phí sau khi thanh toán",
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "ma_hp", "in": "path", "required": true, "schema": { "type": "string" }, "example": "HP01" }
         ],
@@ -52,7 +71,8 @@
           }
         },
         "responses": {
-          "200": { "description": "Cập nhật thành công" }
+          "200": { "description": "Cập nhật thành công" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" }
         }
       }
     }

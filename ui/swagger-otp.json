@@ -9,10 +9,22 @@
     { "url": "http://localhost:8000", "description": "Qua API Gateway" },
     { "url": "http://localhost:8003", "description": "Trực tiếp OTP Service" }
   ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Nhập access_token lấy từ Auth Service (POST /api/v1/auth/login)"
+      }
+    }
+  },
   "paths": {
     "/api/v1/otp/send": {
       "post": {
+        "tags": ["OTP"],
         "summary": "Sinh mã OTP ngẫu nhiên 6 số và gửi qua SMTP Email",
+        "security": [{ "bearerAuth": [] }],
         "requestBody": {
           "required": true,
           "content": {
@@ -30,23 +42,26 @@
         },
         "responses": {
           "200": { "description": "Gửi OTP thành công" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" },
           "500": { "description": "Lỗi gửi email hoặc lưu DB" }
         }
       }
     },
     "/api/v1/otp/verify": {
       "post": {
+        "tags": ["OTP"],
         "summary": "Xác thực mã OTP của giao dịch",
+        "security": [{ "bearerAuth": [] }],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["ma_gd", "otp"],
+                "required": ["ma_gd", "otp_input"],
                 "properties": {
                   "ma_gd": { "type": "string", "example": "GD_1700000000" },
-                  "otp": { "type": "string", "example": "123456" }
+                  "otp_input": { "type": "string", "example": "123456" }
                 }
               }
             }
@@ -54,6 +69,7 @@
         },
         "responses": {
           "200": { "description": "Xác thực hợp lệ" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" },
           "400": { "description": "OTP không chính xác hoặc đã hết hạn" }
         }
       }
