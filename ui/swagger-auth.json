@@ -1,0 +1,89 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Auth Service API",
+    "version": "1.0.0",
+    "description": "Dịch vụ xác thực và quản lý tài khoản/số dư sinh viên (Port 8001)"
+  },
+  "servers": [
+    { "url": "http://localhost:8000", "description": "Qua API Gateway" },
+    { "url": "http://localhost:8001", "description": "Trực tiếp Auth Service" }
+  ],
+  "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "summary": "Đăng nhập tài khoản sinh viên/admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["username", "password"],
+                "properties": {
+                  "username": { "type": "string", "example": "20210001" },
+                  "password": { "type": "string", "example": "123456" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Đăng nhập thành công" },
+          "401": { "description": "Sai tài khoản hoặc mật khẩu" }
+        }
+      }
+    },
+    "/api/v1/auth/users/{mssv}/deduct": {
+      "post": {
+        "summary": "Trừ số dư tài khoản sinh viên",
+        "parameters": [
+          { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string" }, "example": "20210001" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["amount"],
+                "properties": {
+                  "amount": { "type": "number", "example": 5000000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Trừ tiền thành công" },
+          "400": { "description": "Số dư không đủ hoặc lỗi trừ tiền" }
+        }
+      }
+    },
+    "/api/v1/auth/users/{mssv}/refund": {
+      "post": {
+        "summary": "Hoàn tiền số dư tài khoản",
+        "parameters": [
+          { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string" }, "example": "20210001" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["amount"],
+                "properties": {
+                  "amount": { "type": "number", "example": 5000000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Hoàn tiền thành công" }
+        }
+      }
+    }
+  }
+}

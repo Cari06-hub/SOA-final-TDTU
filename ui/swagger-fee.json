@@ -1,0 +1,60 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Fee Service API",
+    "version": "1.0.0",
+    "description": "Dịch vụ tra cứu và quản lý học phí sinh viên (Port 8002)"
+  },
+  "servers": [
+    { "url": "http://localhost:8000", "description": "Qua API Gateway" },
+    { "url": "http://localhost:8002", "description": "Trực tiếp Fee Service" }
+  ],
+  "paths": {
+    "/api/v1/fees/students/{mssv}": {
+      "get": {
+        "summary": "Tra cứu danh sách công nợ học phí theo MSSV",
+        "parameters": [
+          { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string" }, "example": "20210001" }
+        ],
+        "responses": {
+          "200": { "description": "Lấy thông tin học phí thành công" }
+        }
+      }
+    },
+    "/api/v1/fees/{ma_hp}/status": {
+      "get": {
+        "summary": "Kiểm tra trạng thái học phí (chua_thanh_toan / da_thanh_toan)",
+        "parameters": [
+          { "name": "ma_hp", "in": "path", "required": true, "schema": { "type": "string" }, "example": "HP01" }
+        ],
+        "responses": {
+          "200": { "description": "Trạng thái học phí" }
+        }
+      }
+    },
+    "/api/v1/fees/{ma_hp}": {
+      "post": {
+        "summary": "Cập nhật trạng thái học phí sau khi thanh toán",
+        "parameters": [
+          { "name": "ma_hp", "in": "path", "required": true, "schema": { "type": "string" }, "example": "HP01" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "trang_thai": { "type": "string", "example": "da_thanh_toan" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Cập nhật thành công" }
+        }
+      }
+    }
+  }
+}

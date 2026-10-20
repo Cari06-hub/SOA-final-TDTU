@@ -1,0 +1,86 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "SOA Tuition Fee Payment API",
+    "version": "1.0.0",
+    "description": "API Gateway điều phối các microservices: Auth, Fee, OTP, Payment"
+  },
+  "servers": [
+    { "url": "http://localhost:8000", "description": "API Gateway" }
+  ],
+  "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": ["Auth Service (:8001)"],
+        "summary": "Đăng nhập tài khoản",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": { "type": "string" },
+                  "password": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Đăng nhập thành công" } }
+      }
+    },
+    "/api/v1/fees/students/{mssv}": {
+      "get": {
+        "tags": ["Fee Service (:8002)"],
+        "summary": "Tra cứu học phí theo MSSV",
+        "parameters": [
+          { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Thông tin học phí" } }
+      }
+    },
+    "/api/v1/otp/send": {
+      "post": {
+        "tags": ["OTP Service (:8003)"],
+        "summary": "Gửi OTP qua email",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ma_gd": { "type": "string" },
+                  "email": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Đã gửi OTP" } }
+      }
+    },
+    "/api/v1/payments/confirm": {
+      "post": {
+        "tags": ["Payment Service (:8004)"],
+        "summary": "Xác thực OTP và hoàn tất thanh toán",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ma_gd": { "type": "string" },
+                  "otp_input": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Thanh toán thành công" } }
+      }
+    }
+  }
+}

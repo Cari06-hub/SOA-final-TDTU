@@ -10,7 +10,6 @@ require_once 'db_auth.php';
     $hashed_password = password_hash($raw_password, PASSWORD_BCRYPT);
 
   
-    // ON CONFLICT: Cap nhat thong tin moi de len admin cu neu da ton tai
     $sql = "INSERT INTO TaiKhoan (username, password, ho_ten, sdt, email, so_du_kha_dung) 
             VALUES (:username, :password, :ho_ten, :sdt, :email, :so_du)
             ON CONFLICT (username) 

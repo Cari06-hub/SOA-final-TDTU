@@ -1,0 +1,63 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Payment Service API",
+    "version": "1.0.0",
+    "description": "Dịch vụ điều phối giao dịch thanh toán học phí (Port 8004)"
+  },
+  "servers": [
+    { "url": "http://localhost:8000", "description": "Qua API Gateway" },
+    { "url": "http://localhost:8004", "description": "Trực tiếp Payment Service" }
+  ],
+  "paths": {
+    "/api/v1/payments": {
+      "post": {
+        "summary": "Khởi tạo phiên giao dịch thanh toán (Pending)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["mssv", "ma_hp", "so_tien"],
+                "properties": {
+                  "mssv": { "type": "string", "example": "20210001" },
+                  "ma_hp": { "type": "string", "example": "HP01" },
+                  "so_tien": { "type": "number", "example": 5000000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Tạo giao dịch thành công, trả về ma_gd" },
+          "400": { "description": "Học phí đã đóng hoặc tham số không hợp lệ" }
+        }
+      }
+    },
+    "/api/v1/payments/confirm": {
+      "post": {
+        "summary": "Xác nhận OTP và điều phối thanh toán phân tán",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["ma_gd", "otp_input"],
+                "properties": {
+                  "ma_gd": { "type": "string", "example": "GD_1700000000" },
+                  "otp_input": { "type": "string", "example": "123456" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Thanh toán thành công" },
+          "400": { "description": "Sai OTP hoặc không đủ số dư" }
+        }
+      }
+    }
+  }
+}

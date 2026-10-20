@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>API Documentation - SOA Microservices</title>
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.11.0/swagger-ui.css" />
+  <style>
+    body { margin: 0; background: #fafafa; }
+    .topbar { background-color: #1a73e8 !important; }
+    .topbar .download-url-wrapper { display: flex; align-items: center; }
+  </style>
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://unpkg.com/swagger-ui-dist@5.11.0/swagger-ui-bundle.js"></script>
+  <script src="https://unpkg.com/swagger-ui-dist@5.11.0/swagger-ui-standalone-preset.js"></script>
+  <script>
+    window.onload = () => {
+      SwaggerUIBundle({
+        urls: [
+          { url: "swagger-auth.json", name: "Auth Service (:8001)" },
+          { url: "swagger-fee.json", name: "Fee Service (:8002)" },
+          { url: "swagger-otp.json", name: "OTP Service (:8003)" },
+          { url: "swagger-payment.json", name: "Payment Service (:8004)" }
+        ],
+        "urls.primaryName": "Auth Service (:8001)",
+        dom_id: '#swagger-ui',
+        deepLinking: true,
+        presets: [
+          SwaggerUIBundle.presets.apis,
+          SwaggerUIStandalonePreset
+        ],
+        layout: "StandaloneLayout"
+      });
+    };
+  </script>
+</body>
+</html>

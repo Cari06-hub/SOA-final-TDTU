@@ -102,10 +102,8 @@
 </head>
 
 <body>
-    <!-- Container nạp header -->
     <div id="header-container"></div>
 
-    <!-- Main Content -->
     <main>
         <div class="login-card">
             <h2>Đăng Nhập</h2>
@@ -124,11 +122,9 @@
         </div>
     </main>
 
-    <!-- Container nạp footer -->
     <div id="footer-container"></div>
 
     <script>
-        // Tải header và footer từ file riêng
         async function loadComponents() {
             try {
                 const [hRes, fRes] = await Promise.all([
@@ -143,7 +139,6 @@
         }
         loadComponents();
 
-        // Xử lý gửi đăng nhập
         document.getElementById('loginForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const msgEl = document.getElementById('msg');

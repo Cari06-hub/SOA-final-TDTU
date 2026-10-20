@@ -36,7 +36,6 @@ public class payment_process {
         }
     }
 
-    // Helper: Trich xuat gia tri tu chuoi JSON an toan, khong bi loi split
     public static String getJsonValue(String json, String key) {
         Pattern pattern = Pattern.compile("\"" + key + "\"\\s*:\\s*\"?([^,\"}]+)\"?");
         Matcher matcher = pattern.matcher(json);

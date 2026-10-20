@@ -1,0 +1,62 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "OTP Service API",
+    "version": "1.0.0",
+    "description": "Dịch vụ sinh mã OTP, gửi email và xác thực giao dịch (Port 8003)"
+  },
+  "servers": [
+    { "url": "http://localhost:8000", "description": "Qua API Gateway" },
+    { "url": "http://localhost:8003", "description": "Trực tiếp OTP Service" }
+  ],
+  "paths": {
+    "/api/v1/otp/send": {
+      "post": {
+        "summary": "Sinh mã OTP ngẫu nhiên 6 số và gửi qua SMTP Email",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["ma_gd", "email"],
+                "properties": {
+                  "ma_gd": { "type": "string", "example": "GD_1700000000" },
+                  "email": { "type": "string", "example": "student@example.com" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Gửi OTP thành công" },
+          "500": { "description": "Lỗi gửi email hoặc lưu DB" }
+        }
+      }
+    },
+    "/api/v1/otp/verify": {
+      "post": {
+        "summary": "Xác thực mã OTP của giao dịch",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["ma_gd", "otp"],
+                "properties": {
+                  "ma_gd": { "type": "string", "example": "GD_1700000000" },
+                  "otp": { "type": "string", "example": "123456" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Xác thực hợp lệ" },
+          "400": { "description": "OTP không chính xác hoặc đã hết hạn" }
+        }
+      }
+    }
+  }
+}

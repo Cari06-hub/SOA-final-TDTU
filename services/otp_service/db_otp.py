@@ -20,5 +20,5 @@ class db_otp:
             conn = psycopg2.connect(**DB_CONFIG)
             return conn
         except Exception as e:
-            print(f"LỖI KẾT NỐI DB THẬT SỰ: {e}")
+            print(f"LỖI KẾT NỐI DB : {e}")
             raise e

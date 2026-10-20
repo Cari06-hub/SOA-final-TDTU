@@ -225,7 +225,6 @@
                     </div>
                 </div>
 
-                <!-- Nhóm c: Thông tin thanh toán -->
                 <div class="section-box">
                     <div class="section-title">c. Thông tin thanh toán</div>
                     <div class="form-row">
@@ -244,17 +243,14 @@
                     </div>
                 </div>
 
-                <!-- Nút xác nhận: Chỉ bật khi thỏa mãn toàn bộ điều kiện -->
                 <button type="button" id="btnSubmit" class="btn-submit" disabled>Xác nhận giao dịch</button>
             </form>
         </div>
     </main>
 
-    <!-- Nạp footer riêng -->
     <div id="footer-container"></div>
 
     <script>
-        // Nạp components header và footer
         async function loadComponents() {
             try {
                 const [hRes, fRes] = await Promise.all([fetch('header.html'), fetch('footer.html')]);

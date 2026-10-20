@@ -2,6 +2,7 @@ import http.server
 import urllib.request
 import urllib.error
 import re
+import os
 
 PORT = 8000
 REST_MAP = [
@@ -27,9 +28,11 @@ ROUTES = {
     "/api/payment": "http://localhost:8004",
 }
 
+UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
+
 class GatewayHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, directory="ui", **kwargs)
+        super().__init__(*args, directory=UI_DIR, **kwargs)
 
     def do_GET(self): 
         if self.path in ["/", ""]:
@@ -44,18 +47,15 @@ class GatewayHandler(http.server.SimpleHTTPRequestHandler):
     def do_OPTIONS(self): self._proxy()
 
     def _resolve_dest_url(self, path):
-        # 1. Kiem tra RESTful URL
         for pattern, replacement in REST_MAP:
             if re.match(pattern, path):
                 return re.sub(pattern, replacement, path)
-        # 2. Fallback cho cac URL legacy
         for prefix, target_host in ROUTES.items():
             if path.startswith(prefix):
                 return target_host + path[len(prefix):]
         return None
 
     def _proxy(self):
-        # Kiem tra ca RESTful va legacy routes
         dest_url = self._resolve_dest_url(self.path)
         if not dest_url:
             super().do_GET()
