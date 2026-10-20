@@ -8,7 +8,7 @@ $host = 'localhost';
 $port = '5432';
 $db   = 'db_fee';
 $user = 'postgres';
-$pass = '5432';
+$pass = '123456';
 
 try {
     self::$instance = new PDO("pgsql:host=$host;port=$port;dbname=$db", $user, $pass, [

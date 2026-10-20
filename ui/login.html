@@ -161,6 +161,9 @@
                     if (data.data) {
                         localStorage.setItem('currentUser', JSON.stringify(data.data));
                     }
+                    if (data.access_token) {
+                        localStorage.setItem('access_token', data.access_token);
+                    }
                     window.location.href = "fee_payment.html";
                 } else {
                     msgEl.className = 'message error';

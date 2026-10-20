@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Fee Service — Swagger UI (Port 8002)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+  <style>
+    body { margin: 0; }
+    .topbar { display: none !important; }
+  </style>
+</head>
+<body>
+<div id="swagger-ui"></div>
+<script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+<script>
+const spec = {
+  openapi: "3.0.0",
+  info: {
+    title: "Fee Service API",
+    version: "1.0.0",
+    description: "Tra cứu & cập nhật học phí sinh viên — chạy tại **http://localhost:8002**"
+  },
+  servers: [{ url: "http://localhost:8002", description: "Fee Service (port 8002)" }],
+  components: {
+    securitySchemes: {
+      bearerAuth: {
+        type: "http",
+        scheme: "bearer",
+        bearerFormat: "JWT",
+        description: "Nhập access_token từ Auth Service (POST /login.php port 8001)"
+      }
+    },
+    schemas: {
+      FeeData: {
+        type: "object",
+        properties: {
+          data: {
+            type: "object",
+            properties: {
+              ma_hp:                  { type: "string",  example: "HP001" },
+              ho_ten_sv:              { type: "string",  example: "Trần Thị B" },
+              so_tien_can_thanh_toan: { type: "number",  example: 7500000 },
+              trang_thai_thanh_toan:  { type: "string",  example: "CHUA_THANH_TOAN" }
+            }
+          }
+        }
+      },
+      FeeStatus: {
+        type: "object",
+        properties: {
+          status: { type: "string", example: "success" },
+          isPaid: { type: "boolean", example: false }
+        }
+      },
+      UpdateSuccess: {
+        type: "object",
+        properties: {
+          status:  { type: "string", example: "success" },
+          message: { type: "string", example: "Cập nhật thành công" }
+        }
+      },
+      ErrorResponse: {
+        type: "object",
+        properties: {
+          status:  { type: "string", example: "error" },
+          message: { type: "string", example: "Mô tả lỗi" }
+        }
+      }
+    }
+  },
+  paths: {
+    "/lookup.php": {
+      get: {
+        tags: ["Học phí"],
+        summary: "Tra cứu học phí theo MSSV",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "mssv", in: "query", required: true, schema: { type: "string" }, example: "52000001", description: "Mã số sinh viên" }
+        ],
+        responses: {
+          200: { description: "Tìm thấy học phí", content: { "application/json": { schema: { $ref: "#/components/schemas/FeeData" } } } },
+          401: { description: "Token không hợp lệ", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+          404: { description: "Không tìm thấy MSSV", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/check_fee_status.php": {
+      get: {
+        tags: ["Học phí"],
+        summary: "Kiểm tra trạng thái thanh toán học phí",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "ma_hp", in: "query", required: true, schema: { type: "string" }, example: "HP001", description: "Mã học phí" }
+        ],
+        responses: {
+          200: { description: "Trạng thái học phí", content: { "application/json": { schema: { $ref: "#/components/schemas/FeeStatus" } } } },
+          401: { description: "Token không hợp lệ", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/updateFee.php": {
+      patch: {
+        tags: ["Học phí"],
+        summary: "Cập nhật trạng thái học phí thành ĐÃ THANH TOÁN",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "ma_hp", in: "query", required: true, schema: { type: "string" }, example: "HP001", description: "Mã học phí cần cập nhật" }
+        ],
+        responses: {
+          200: { description: "Cập nhật thành công", content: { "application/json": { schema: { $ref: "#/components/schemas/UpdateSuccess" } } } },
+          401: { description: "Token không hợp lệ", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+          500: { description: "Lỗi server", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    }
+  }
+};
+
+SwaggerUIBundle({
+  spec: spec,
+  dom_id: '#swagger-ui',
+  deepLinking: true,
+  presets: [SwaggerUIBundle.presets.apis, SwaggerUIBundle.SwaggerUIStandalonePreset],
+  layout: "BaseLayout",
+  persistAuthorization: true,
+});
+</script>
+</body>
+</html>

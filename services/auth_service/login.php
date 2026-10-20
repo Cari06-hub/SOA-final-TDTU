@@ -9,6 +9,7 @@ if($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 require_once "db_auth.php";
+require_once "jwt_helper.php";
 $pdo = database::getConnection();
 
 $input = json_decode(file_get_contents("php://input"), true);
@@ -21,29 +22,38 @@ if (empty($username) || empty($password)) {
     exit();
 }
 
-
-
 $stmt = $pdo->prepare("SELECT id, username, password, ho_ten, sdt, email, so_du_kha_dung FROM TaiKhoan WHERE username = ?");
 $stmt->execute([$username]);
 $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if ($user && password_verify($password, $user['password'])) {
+    // Tạo JWT access token
+    $token = jwt_encode([
+        'sub'      => $user['id'],
+        'username' => $user['username'],
+        'ho_ten'   => $user['ho_ten'],
+        'email'    => $user['email'],
+    ]);
+
     http_response_code(200);
     echo json_encode([
-        "status" => "success",
-        "message" => "Đăng nhập thành công",
+        "status"       => "success",
+        "message"      => "Đăng nhập thành công",
+        "access_token" => $token,
+        "token_type"   => "Bearer",
+        "expires_in"   => JWT_EXPIRE_SECONDS,
         "data" => [
-            "id" => $user['id'],
-            "ho_ten" => $user['ho_ten'],
-            "sdt" => $user['sdt'],
-            "email" => $user['email'],
-            "so_du_kha_dung" => $user['so_du_kha_dung']
+            "id"              => $user['id'],
+            "ho_ten"          => $user['ho_ten'],
+            "sdt"             => $user['sdt'],
+            "email"           => $user['email'],
+            "so_du_kha_dung"  => $user['so_du_kha_dung']
         ]
     ]);
 } else {
     http_response_code(401);
     echo json_encode([
-        "status" => "error",
+        "status"  => "error",
         "message" => "Sai tài khoản hoặc mật khẩu"
     ]);
 }

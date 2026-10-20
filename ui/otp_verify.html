@@ -206,6 +206,13 @@
         const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
         const targetEmail = currentUser.email;
         document.getElementById('targetEmail').textContent = targetEmail;
+
+        // Helper: trả về header có Bearer token
+        function getAuthHeaders(extra) {
+            const token = localStorage.getItem('access_token') || '';
+            return Object.assign({ 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, extra);
+        }
+
         async function sendOtp() {
             const msgEl = document.getElementById('msg');
             msgEl.className = 'message success';
@@ -214,7 +221,7 @@
             try {
                 const res = await fetch('/api/otp/send-otp', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: getAuthHeaders(),
                     body: JSON.stringify({ ma_gd: ma_gd, email: targetEmail })
                 });
                 const data = await res.json();
@@ -278,7 +285,7 @@
             try {
                 const res = await fetch('/api/v1/payments/confirm', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: getAuthHeaders(),
                     body: JSON.stringify({ ma_gd: ma_gd, otp_input: otp })
                 });
                 const data = await res.json();

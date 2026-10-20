@@ -263,6 +263,12 @@
         const savedUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
         const currentUser = savedUser;
 
+        // Helper: trả về header có Bearer token
+        function getAuthHeaders(extra) {
+            const token = localStorage.getItem('access_token') || '';
+            return Object.assign({ 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, extra);
+        }
+
         document.getElementById('payerName').value = currentUser.ho_ten;
         document.getElementById('payerPhone').value = currentUser.sdt;
         document.getElementById('payerEmail').value = currentUser.email;
@@ -302,9 +308,7 @@
             try {
                 const res = await fetch("/api/v1/payments", {
                     method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
+                    headers: getAuthHeaders(),
                     body: JSON.stringify({
                         "userId": currentUser.id,
                         "amount": currentFeeAmount,
@@ -339,7 +343,10 @@
             }
 
             try {
-                const res = await fetch(`/api/v1/fees/students/${encodeURIComponent(mssv)}`).catch(() => null);
+                const res = await fetch(`/api/v1/fees/students/${encodeURIComponent(mssv)}`, {
+                    headers: getAuthHeaders()
+                }).catch(() => null);
+
                 let data = null;
                 if (res && res.ok) {
                     data = await res.json();

@@ -4,18 +4,55 @@ from db_otp import db_otp
 from psycopg2.extras import RealDictCursor
 import smtplib
 import random
+import hmac
+import hashlib
+import base64
+import json
+import time
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from fastapi import FastAPI,HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from datetime import datetime,timedelta
-app = FastAPI()
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from datetime import datetime, timedelta
+
+JWT_SECRET = "GK_KTHDV_JWT_SECRET_2024"
+
+def _b64url_decode(s: str) -> bytes:
+    s += "=" * (4 - len(s) % 4)
+    return base64.urlsafe_b64decode(s)
+
+def verify_jwt_token(credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer())) -> dict:
+    token = credentials.credentials
+    try:
+        parts = token.split(".")
+        if len(parts) != 3:
+            raise ValueError("Sai định dạng token")
+        header, payload_b64, sig = parts
+        expected_sig = base64.urlsafe_b64encode(
+            hmac.new(JWT_SECRET.encode(), f"{header}.{payload_b64}".encode(), hashlib.sha256).digest()
+        ).rstrip(b"=").decode()
+        if not hmac.compare_digest(expected_sig, sig):
+            raise ValueError("Chữ ký không hợp lệ")
+        payload = json.loads(_b64url_decode(payload_b64))
+        if payload.get("exp", 0) < int(time.time()):
+            raise ValueError("Token đã hết hạn")
+        return payload
+    except Exception as e:
+        raise HTTPException(status_code=401, detail=f"Token không hợp lệ: {str(e)}")
+
+app = FastAPI(
+    title="OTP Service API",
+    description="Microservice gửi và xác thực OTP cho hệ thống thanh toán học phí",
+    version="1.0.0",
+)
 app.add_middleware(CORSMiddleware,
     allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 class SendOtpRequest(BaseModel):
     ma_gd: str
     email: str
@@ -23,8 +60,8 @@ class VerifyOtpRequest(BaseModel):
     ma_gd : str
     otp_input : str 
 
-@app.post("/send-otp")
-async def send_otp(req: SendOtpRequest):
+@app.post("/send-otp", summary="Gửi mã OTP qua email", tags=["OTP"])
+async def send_otp(req: SendOtpRequest, current_user: dict = Depends(verify_jwt_token)):
     try: 
         otp_obj = otp_service()
         otp_code = otp_obj.generate_otp()
@@ -36,8 +73,8 @@ async def send_otp(req: SendOtpRequest):
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@app.post("/verify-otp")
-async def verify_otp(req: VerifyOtpRequest):
+@app.post("/verify-otp", summary="Xác thực mã OTP", tags=["OTP"])
+async def verify_otp(req: VerifyOtpRequest, current_user: dict = Depends(verify_jwt_token)):
     try: 
         otp_generator = otp_service()
         if otp_generator.verify_otp(req.ma_gd, req.otp_input):
@@ -46,6 +83,7 @@ async def verify_otp(req: VerifyOtpRequest):
             return {"status": "fail"}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+
 
 
 

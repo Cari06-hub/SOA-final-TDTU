@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Auth Service — Swagger UI (Port 8001)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+  <style>
+    body { margin: 0; }
+    .topbar { display: none !important; }
+  </style>
+</head>
+<body>
+<div id="swagger-ui"></div>
+<script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+<script>
+const spec = {
+  openapi: "3.0.0",
+  info: {
+    title: "Auth Service API",
+    version: "1.0.0",
+    description: "Xác thực tài khoản & quản lý số dư — chạy tại **http://localhost:8001**"
+  },
+  servers: [{ url: "http://localhost:8001", description: "Auth Service (port 8001)" }],
+  components: {
+    securitySchemes: {
+      bearerAuth: {
+        type: "http",
+        scheme: "bearer",
+        bearerFormat: "JWT",
+        description: "Nhập access_token nhận được từ POST /login.php"
+      }
+    },
+    schemas: {
+      LoginRequest: {
+        type: "object",
+        required: ["username", "password"],
+        properties: {
+          username: { type: "string", example: "user01" },
+          password: { type: "string", format: "password", example: "123456" }
+        }
+      },
+      LoginResponse: {
+        type: "object",
+        properties: {
+          status:       { type: "string", example: "success" },
+          message:      { type: "string", example: "Đăng nhập thành công" },
+          access_token: { type: "string", example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." },
+          token_type:   { type: "string", example: "Bearer" },
+          expires_in:   { type: "integer", example: 7200 },
+          data: {
+            type: "object",
+            properties: {
+              id:             { type: "integer", example: 1 },
+              ho_ten:         { type: "string",  example: "Nguyễn Văn A" },
+              sdt:            { type: "string",  example: "0901234567" },
+              email:          { type: "string",  example: "user@example.com" },
+              so_du_kha_dung: { type: "number",  example: 5000000 }
+            }
+          }
+        }
+      },
+      DeductRequest: {
+        type: "object",
+        required: ["user_id", "amount"],
+        properties: {
+          user_id: { type: "integer", example: 1 },
+          amount:  { type: "number",  example: 1500000 }
+        }
+      },
+      RefundRequest: {
+        type: "object",
+        required: ["user_id", "amount"],
+        properties: {
+          user_id: { type: "integer", example: 1 },
+          amount:  { type: "number",  example: 1500000 }
+        }
+      },
+      SuccessResponse: {
+        type: "object",
+        properties: {
+          status:  { type: "string", example: "success" },
+          message: { type: "string", example: "Thao tác thành công" }
+        }
+      },
+      ErrorResponse: {
+        type: "object",
+        properties: {
+          status:  { type: "string", example: "error" },
+          message: { type: "string", example: "Mô tả lỗi" }
+        }
+      }
+    }
+  },
+  paths: {
+    "/login.php": {
+      post: {
+        tags: ["Authentication"],
+        summary: "Đăng nhập — Lấy JWT access token",
+        description: "Xác thực tài khoản và trả về JWT access_token (2 giờ). Dùng token này để gọi các endpoint khác.",
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/LoginRequest" } } }
+        },
+        responses: {
+          200: { description: "Đăng nhập thành công", content: { "application/json": { schema: { $ref: "#/components/schemas/LoginResponse" } } } },
+          400: { description: "Thiếu thông tin", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+          401: { description: "Sai tài khoản / mật khẩu", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/deduct_balance.php": {
+      post: {
+        tags: ["Balance"],
+        summary: "Trừ số dư khả dụng",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/DeductRequest" } } }
+        },
+        responses: {
+          200: { description: "Trừ tiền thành công", content: { "application/json": { schema: { $ref: "#/components/schemas/SuccessResponse" } } } },
+          401: { description: "Token không hợp lệ", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+          500: { description: "Lỗi server", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/refund_balance.php": {
+      post: {
+        tags: ["Balance"],
+        summary: "Hoàn tiền (cộng số dư)",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/RefundRequest" } } }
+        },
+        responses: {
+          200: { description: "Hoàn tiền thành công", content: { "application/json": { schema: { $ref: "#/components/schemas/SuccessResponse" } } } },
+          401: { description: "Token không hợp lệ", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+          500: { description: "Lỗi server", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    }
+  }
+};
+
+SwaggerUIBundle({
+  spec: spec,
+  dom_id: '#swagger-ui',
+  deepLinking: true,
+  presets: [SwaggerUIBundle.presets.apis, SwaggerUIBundle.SwaggerUIStandalonePreset],
+  layout: "BaseLayout",
+  persistAuthorization: true,
+});
+</script>
+</body>
+</html>

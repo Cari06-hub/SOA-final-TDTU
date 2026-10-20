@@ -9,8 +9,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.*;
+import java.util.Base64;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
 
 import com.sun.net.httpserver.HttpServer;
 import com.sun.net.httpserver.HttpHandler;
@@ -18,6 +22,44 @@ import com.sun.net.httpserver.HttpExchange;
 
 public class payment_process {
     private static Connection conn;
+    private static final String JWT_SECRET = "GK_KTHDV_JWT_SECRET_2024";
+
+    // Xac thuc JWT token (HMAC-SHA256)
+    public static boolean verifyJwt(String token) {
+        try {
+            String[] parts = token.split("\\.");
+            if (parts.length != 3) return false;
+
+            String signingInput = parts[0] + "." + parts[1];
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(JWT_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] rawSig = mac.doFinal(signingInput.getBytes(StandardCharsets.UTF_8));
+            String expectedSig = Base64.getUrlEncoder().withoutPadding().encodeToString(rawSig);
+            if (!expectedSig.equals(parts[2])) return false;
+
+            // Kiem tra expiry
+            String payloadJson = new String(Base64.getUrlDecoder().decode(
+                parts[1] + "==".substring(0, (4 - parts[1].length() % 4) % 4)), StandardCharsets.UTF_8);
+            Pattern expPattern = Pattern.compile("\"exp\"\\s*:\\s*(\\d+)");
+            Matcher m = expPattern.matcher(payloadJson);
+            if (m.find()) {
+                long exp = Long.parseLong(m.group(1));
+                if (exp < System.currentTimeMillis() / 1000L) return false;
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // Lay Bearer token tu Authorization header
+    public static String extractBearerToken(HttpExchange exchange) {
+        String authHeader = exchange.getRequestHeaders().getFirst("Authorization");
+        if (authHeader != null && authHeader.toLowerCase().startsWith("bearer ")) {
+            return authHeader.substring(7).trim();
+        }
+        return null;
+    }
 
     public static void main(String[] args) {
         try {
@@ -63,10 +105,17 @@ public class payment_process {
         public void handle(HttpExchange exchange) throws IOException {
             exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
             exchange.getResponseHeaders().set("Access-Control-Allow-Methods", "POST, OPTIONS");
-            exchange.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type");
+            exchange.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
             if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
                 exchange.sendResponseHeaders(200, -1);
+                return;
+            }
+
+            // Xac thuc JWT
+            String token = extractBearerToken(exchange);
+            if (token == null || !verifyJwt(token)) {
+                sendResponse(exchange, 401, "{\"status\":\"error\",\"message\":\"Token không hợp lệ hoặc thiếu Authorization header\"}");
                 return;
             }
 
@@ -113,10 +162,17 @@ public class payment_process {
         public void handle(HttpExchange exchange) throws IOException {
             exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
             exchange.getResponseHeaders().set("Access-Control-Allow-Methods", "POST, OPTIONS");
-            exchange.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type");
+            exchange.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
             if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
                 exchange.sendResponseHeaders(200, -1);
+                return;
+            }
+
+            // Xac thuc JWT
+            String token = extractBearerToken(exchange);
+            if (token == null || !verifyJwt(token)) {
+                sendResponse(exchange, 401, "{\"status\":\"error\",\"message\":\"Token không hợp lệ hoặc thiếu Authorization header\"}");
                 return;
             }
 
@@ -302,63 +358,86 @@ public class payment_process {
 
     public static void refundBalance(int user_id, long amount) {
         String payload = String.format("{\"user_id\":%d,\"amount\":%d}", user_id, amount);
-        HttpRequest request = HttpRequest.newBuilder().uri(URI.create("http://[::1]:8001/refund_balance.php"))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(payload))
-                .build();
-        try {
-            HttpResponse<String> response = HttpClient.newHttpClient().send(request,
-                    HttpResponse.BodyHandlers.ofString());
-            System.out.println("Refund result: " + response.body());
-        } catch (Exception e) {
-            System.err.println("Error while refunding balance: " + e.getMessage());
+        String[] urls = {
+                "http://[::1]:8001/refund_balance.php",
+                "http://127.0.0.1:8001/refund_balance.php"
+        };
+        HttpClient client = HttpClient.newHttpClient();
+        for (String url : urls) {
+            try {
+                HttpRequest request = HttpRequest.newBuilder().uri(URI.create(url))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(payload))
+                        .build();
+                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                System.out.println("Refund result: " + response.body());
+                return;
+            } catch (Exception ignored) {
+            }
         }
+        System.err.println("Error while refunding balance");
     }
 
     public static boolean isFeePaid(String ma_hp) {
-        String url = "http://[::1]:8002/check_fee_status.php?ma_hp=" + ma_hp;
-        try {
-            HttpRequest request = HttpRequest.newBuilder().uri(URI.create(url)).build();
-            HttpResponse<String> response = HttpClient.newHttpClient().send(request,
-                    HttpResponse.BodyHandlers.ofString());
-            System.out.println("[DEBUG isFeePaid | Nhận từ Fee Service: " + response.body() + "]");
-            return response.body().contains("\"isPaid\":true");
-        } catch (Exception ignored) {
+        String[] urls = {
+                "http://[::1]:8002/check_fee_status.php?ma_hp=" + ma_hp,
+                "http://127.0.0.1:8002/check_fee_status.php?ma_hp=" + ma_hp
+        };
+        HttpClient client = HttpClient.newHttpClient();
+        for (String url : urls) {
+            try {
+                HttpRequest request = HttpRequest.newBuilder().uri(URI.create(url)).build();
+                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                System.out.println("[DEBUG isFeePaid | Nhận từ Fee Service: " + response.body() + "]");
+                return response.body().contains("\"isPaid\":true");
+            } catch (Exception ignored) {
+            }
         }
-
         System.err.println("Loi khi kiem tra trang thai hoc phi tren ca IPv6 va IPv4");
         return false;
     }
 
     public static boolean updateFeeStatus(String ma_hp) {
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create("http://[::1]:8002/updateFee.php?ma_hp=" + ma_hp))
-                .header("Content-Type", "application/json")
-                .build();
-        try {
-            HttpResponse<String> response = HttpClient.newHttpClient().send(request,
-                    HttpResponse.BodyHandlers.ofString());
-            return response.body().contains("success");
-        } catch (Exception ignored) {
-            System.err.println("Loi khi cap nhat trang thai hoc phi tren ca IPv6 va IPv4");
-            return false;
+        String[] urls = {
+                "http://[::1]:8002/updateFee.php?ma_hp=" + ma_hp,
+                "http://127.0.0.1:8002/updateFee.php?ma_hp=" + ma_hp
+        };
+        HttpClient client = HttpClient.newHttpClient();
+        for (String url : urls) {
+            try {
+                HttpRequest request = HttpRequest.newBuilder()
+                        .uri(URI.create(url))
+                        .header("Content-Type", "application/json")
+                        .build();
+                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                return response.body().contains("success");
+            } catch (Exception ignored) {
+            }
         }
+        System.err.println("Loi khi cap nhat trang thai hoc phi tren ca IPv6 va IPv4");
+        return false;
     }
 
     public static boolean verifyOtpService(String ma_gd, String otp) {
         String payload = String.format("{\"ma_gd\":\"%s\",\"otp_input\":\"%s\"}", ma_gd, otp);
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create("http://localhost:8003/verify-otp"))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(payload))
-                .build();
-        try {
-            HttpResponse<String> response = HttpClient.newHttpClient().send(request,
-                    HttpResponse.BodyHandlers.ofString());
-            return response.body().contains("\"status\":\"success\"");
-        } catch (Exception e) {
-            return false;
+        String[] urls = {
+                "http://localhost:8003/verify-otp",
+                "http://127.0.0.1:8003/verify-otp"
+        };
+        HttpClient client = HttpClient.newHttpClient();
+        for (String url : urls) {
+            try {
+                HttpRequest request = HttpRequest.newBuilder()
+                        .uri(URI.create(url))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(payload))
+                        .build();
+                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                return response.body().contains("\"status\":\"success\"");
+            } catch (Exception ignored) {
+            }
         }
+        return false;
     }
 
     public static boolean deductBalance(int userId, long amount) {

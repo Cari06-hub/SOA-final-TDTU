@@ -1,7 +1,7 @@
 <?php
 header("Access-Control-Allow-Origin: *");
 header("Access-Control-Allow-Methods: POST, OPTIONS");
-header("Access-Control-Allow-Headers: Content-Type");
+header("Access-Control-Allow-Headers: Content-Type, Authorization");
 header("Content-Type: application/json; charset=UTF-8");
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -9,7 +9,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit();
 }
 
+require_once "jwt_helper.php";
+$authUser = jwt_require_auth(); // Trả 401 nếu token sai/thiếu
+
 require_once "db_auth.php";
+
 
 $input = json_decode(file_get_contents("php://input"), true);
 $userId = $input['user_id'] ?? null;
