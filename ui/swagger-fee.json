@@ -26,7 +26,7 @@
         "summary": "Tra cứu danh sách công nợ học phí theo MSSV",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
-          { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string" }, "example": "52000001" }
+          { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string" }, "example": "52400001" }
         ],
         "responses": {
           "200": { "description": "Lấy thông tin học phí thành công" },
@@ -41,7 +41,7 @@
         "summary": "Kiểm tra trạng thái học phí (chua_thanh_toan / da_thanh_toan)",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
-          { "name": "ma_hp", "in": "path", "required": true, "schema": { "type": "string" }, "example": "HP01" }
+          { "name": "ma_hp", "in": "path", "required": true, "schema": { "type": "string" }, "example": "HP_52400001_HK1" }
         ],
         "responses": {
           "200": { "description": "Trạng thái học phí" },
@@ -55,7 +55,7 @@
         "summary": "Cập nhật trạng thái học phí sau khi thanh toán",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
-          { "name": "ma_hp", "in": "path", "required": true, "schema": { "type": "string" }, "example": "HP01" }
+          { "name": "ma_hp", "in": "path", "required": true, "schema": { "type": "string" }, "example": "HP_52400001_HK1" }
         ],
         "requestBody": {
           "required": true,

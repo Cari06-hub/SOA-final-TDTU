@@ -33,8 +33,8 @@
                 "type": "object",
                 "required": ["ma_gd", "email"],
                 "properties": {
-                  "ma_gd": { "type": "string", "example": "GD_1700000000" },
-                  "email": { "type": "string", "example": "student@example.com" }
+                  "ma_gd": { "type": "string", "example": "GD_52400001_HK1" },
+                  "email": { "type": "string", "example": "huyhoang130306@gmail.com" }
                 }
               }
             }
@@ -60,7 +60,7 @@
                 "type": "object",
                 "required": ["ma_gd", "otp_input"],
                 "properties": {
-                  "ma_gd": { "type": "string", "example": "GD_1700000000" },
+                  "ma_gd": { "type": "string", "example": "GD_52400001_HK1" },
                   "otp_input": { "type": "string", "example": "123456" }
                 }
               }

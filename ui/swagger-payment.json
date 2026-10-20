@@ -34,8 +34,8 @@
                 "required": ["userId", "amount", "ma_hp"],
                 "properties": {
                   "userId": { "type": "integer", "example": 1 },
-                  "amount": { "type": "number", "example": 5000000 },
-                  "ma_hp": { "type": "string", "example": "HP01" }
+                  "amount": { "type": "number", "example": 12500000 },
+                  "ma_hp": { "type": "string", "example": "HP_52400001_HK1" }
                 }
               }
             }
@@ -61,7 +61,7 @@
                 "type": "object",
                 "required": ["ma_gd", "otp_input"],
                 "properties": {
-                  "ma_gd": { "type": "string", "example": "GD_1700000000" },
+                  "ma_gd": { "type": "string", "example": "GD_52400001_HK1" },
                   "otp_input": { "type": "string", "example": "123456" }
                 }
               }

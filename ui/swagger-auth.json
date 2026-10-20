@@ -33,7 +33,7 @@
                 "type": "object",
                 "required": ["username", "password"],
                 "properties": {
-                  "username": { "type": "string", "example": "20210001" },
+                  "username": { "type": "string", "example": "admin" },
                   "password": { "type": "string", "example": "123456" }
                 }
               }
@@ -52,7 +52,7 @@
         "summary": "Trừ số dư tài khoản sinh viên",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
-          { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string" }, "example": "20210001" }
+          { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string" }, "example": "52400001" }
         ],
         "requestBody": {
           "required": true,
@@ -63,7 +63,7 @@
                 "required": ["user_id", "amount"],
                 "properties": {
                   "user_id": { "type": "integer", "example": 1 },
-                  "amount": { "type": "number", "example": 5000000 }
+                  "amount": { "type": "number", "example": 12500000 }
                 }
               }
             }
@@ -82,7 +82,7 @@
         "summary": "Hoàn tiền số dư tài khoản",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
-          { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string" }, "example": "20210001" }
+          { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string" }, "example": "52400001" }
         ],
         "requestBody": {
           "required": true,
@@ -93,7 +93,7 @@
                 "required": ["user_id", "amount"],
                 "properties": {
                   "user_id": { "type": "integer", "example": 1 },
-                  "amount": { "type": "number", "example": 5000000 }
+                  "amount": { "type": "number", "example": 12500000 }
                 }
               }
             }
