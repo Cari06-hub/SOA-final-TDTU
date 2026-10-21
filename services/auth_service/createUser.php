@@ -30,6 +30,7 @@ $password = $input['password'] ?? '';
 $fullName = $input['ho_ten'] ?? null;
 $phone = $input['sdt'] ?? null;
 $email = $input['email'] ?? null;
+$balance = array_key_exists('so_du_kha_dung', $input) ? $input['so_du_kha_dung'] : 0;
 
 if (!is_string($username) || $username === '' ||
     !is_string($password) || $password === '' ||
@@ -38,6 +39,15 @@ if (!is_string($username) || $username === '' ||
     ($email !== null && !is_string($email))) {
     http_response_code(400);
     echo json_encode(["status" => "error", "message" => "username, password và ho_ten là bắt buộc"]);
+    exit();
+}
+
+if ((!is_int($balance) && !is_float($balance)) ||
+    !is_finite((float)$balance) ||
+    $balance < 0 || $balance > 9999999999.99 ||
+    abs($balance - round($balance, 2)) > 0.0000001) {
+    http_response_code(400);
+    echo json_encode(["status" => "error", "message" => "Số dư không hợp lệ"]);
     exit();
 }
 
@@ -70,7 +80,7 @@ try {
     $db = database::getConnection();
     $stmt = $db->prepare(
         "INSERT INTO TaiKhoan (username, password, ho_ten, sdt, email, so_du_kha_dung)
-         VALUES (?, ?, ?, ?, ?, 0)
+         VALUES (?, ?, ?, ?, ?, ?)
          RETURNING id, username, ho_ten, sdt, email, so_du_kha_dung"
     );
     $stmt->execute([
@@ -78,7 +88,8 @@ try {
         password_hash($password, PASSWORD_BCRYPT),
         $fullName,
         $phone === '' ? null : $phone,
-        $email === '' ? null : $email
+        $email === '' ? null : $email,
+        number_format((float)$balance, 2, '.', '')
     ]);
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
 

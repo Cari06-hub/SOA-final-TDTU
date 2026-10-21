@@ -98,6 +98,21 @@ foreach (['sdt' => 15, 'email' => 100] as $field => $maxLength) {
     $values[] = $value === '' ? null : $value;
 }
 
+if (array_key_exists('so_du_kha_dung', $input)) {
+    $balance = $input['so_du_kha_dung'];
+    if ((!is_int($balance) && !is_float($balance)) ||
+        !is_finite((float)$balance) ||
+        $balance < 0 || $balance > 9999999999.99 ||
+        abs($balance - round($balance, 2)) > 0.0000001) {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "Số dư không hợp lệ"]);
+        exit();
+    }
+
+    $updates[] = "so_du_kha_dung = ?";
+    $values[] = number_format((float)$balance, 2, '.', '');
+}
+
 if ($updates === []) {
     http_response_code(400);
     echo json_encode(["status" => "error", "message" => "Cần cung cấp ít nhất một trường để cập nhật"]);
