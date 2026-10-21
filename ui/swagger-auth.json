@@ -62,7 +62,7 @@
         "tags": ["Authentication"],
         "operationId": "createUser",
         "summary": "Tạo tài khoản người dùng",
-        "description": "Tạo tài khoản mới với số dư ban đầu bằng 0. Mật khẩu được băm trước khi lưu.",
+        "description": "Tạo tài khoản mới. Số dư ban đầu không bắt buộc, mặc định là 0. Mật khẩu được băm trước khi lưu.",
         "requestBody": {
           "required": true,
           "content": {
@@ -75,7 +75,15 @@
                   "password": { "type": "string", "format": "password", "example": "MatKhauAnToan123" },
                   "ho_ten": { "type": "string", "maxLength": 100, "example": "Nguyễn Văn A" },
                   "sdt": { "type": "string", "maxLength": 15, "example": "0909123456" },
-                  "email": { "type": "string", "format": "email", "maxLength": 100, "example": "sinhvien@example.com" }
+                  "email": { "type": "string", "format": "email", "maxLength": 100, "example": "sinhvien@example.com" },
+                  "so_du_kha_dung": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 9999999999.99,
+                    "multipleOf": 0.01,
+                    "description": "Số dư ban đầu; không nhập sẽ mặc định là 0.",
+                    "example": 500000
+                  }
                 }
               }
             }
@@ -93,7 +101,7 @@
         "tags": ["Authentication"],
         "operationId": "editUser",
         "summary": "Cập nhật thông tin tài khoản",
-        "description": "Yêu cầu JWT. Người dùng chỉ được sửa tài khoản của chính mình. Các trường không gửi sẽ được giữ nguyên; password được băm trước khi lưu.",
+        "description": "Yêu cầu JWT. Người dùng chỉ được sửa tài khoản của chính mình. Các trường không gửi sẽ được giữ nguyên; password được băm trước khi lưu. Có thể cập nhật số dư bằng so_du_kha_dung.",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 }, "example": 1 }
@@ -109,7 +117,15 @@
                   "password": { "type": "string", "format": "password" },
                   "ho_ten": { "type": "string", "maxLength": 100 },
                   "sdt": { "type": "string", "maxLength": 15, "nullable": true },
-                  "email": { "type": "string", "format": "email", "maxLength": 100, "nullable": true }
+                  "email": { "type": "string", "format": "email", "maxLength": 100, "nullable": true },
+                  "so_du_kha_dung": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 9999999999.99,
+                    "multipleOf": 0.01,
+                    "description": "Số dư khả dụng mới của tài khoản.",
+                    "example": 1500000
+                  }
                 },
                 "minProperties": 1
               }
