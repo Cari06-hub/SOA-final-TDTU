@@ -47,6 +47,17 @@
       }
     },
     "/api/v1/auth/users": {
+      "get": {
+        "tags": ["Authentication"],
+        "operationId": "listUsers",
+        "summary": "Lấy danh sách tài khoản",
+        "description": "Yêu cầu JWT. Không trả về mật khẩu hoặc thông tin xác thực.",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Danh sách tài khoản" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" }
+        }
+      },
       "post": {
         "tags": ["Authentication"],
         "operationId": "createUser",
@@ -74,6 +85,61 @@
           "201": { "description": "Tạo tài khoản thành công" },
           "400": { "description": "Dữ liệu không hợp lệ hoặc thiếu trường bắt buộc" },
           "409": { "description": "Username hoặc email đã được sử dụng" }
+        }
+      }
+    },
+    "/api/v1/auth/users/{id}": {
+      "patch": {
+        "tags": ["Authentication"],
+        "operationId": "editUser",
+        "summary": "Cập nhật thông tin tài khoản",
+        "description": "Yêu cầu JWT. Người dùng chỉ được sửa tài khoản của chính mình. Các trường không gửi sẽ được giữ nguyên; password được băm trước khi lưu.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 }, "example": 1 }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": { "type": "string", "maxLength": 50 },
+                  "password": { "type": "string", "format": "password" },
+                  "ho_ten": { "type": "string", "maxLength": 100 },
+                  "sdt": { "type": "string", "maxLength": 15, "nullable": true },
+                  "email": { "type": "string", "format": "email", "maxLength": 100, "nullable": true }
+                },
+                "minProperties": 1
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Cập nhật tài khoản thành công" },
+          "400": { "description": "Dữ liệu không hợp lệ" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" },
+          "403": { "description": "Không được phép sửa tài khoản khác" },
+          "404": { "description": "Không tìm thấy tài khoản" },
+          "409": { "description": "Username hoặc email đã được sử dụng" }
+        }
+      },
+      "delete": {
+        "tags": ["Authentication"],
+        "operationId": "deleteUser",
+        "summary": "Xóa tài khoản người dùng",
+        "description": "Yêu cầu JWT. Người dùng chỉ được xóa tài khoản của chính mình.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 }, "example": 1 }
+        ],
+        "responses": {
+          "200": { "description": "Xóa tài khoản thành công" },
+          "400": { "description": "ID tài khoản không hợp lệ" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" },
+          "403": { "description": "Không được phép xóa tài khoản khác" },
+          "404": { "description": "Không tìm thấy tài khoản" }
         }
       }
     },

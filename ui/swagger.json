@@ -31,6 +31,17 @@
       }
     },
     "/api/v1/auth/users": {
+      "get": {
+        "tags": ["Auth Service (:8001)"],
+        "operationId": "listUsers",
+        "summary": "Lấy danh sách tài khoản",
+        "description": "Yêu cầu JWT. Không trả về mật khẩu hoặc thông tin xác thực.",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Danh sách tài khoản" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" }
+        }
+      },
       "post": {
         "tags": ["Auth Service (:8001)"],
         "operationId": "createUser",
@@ -61,7 +72,73 @@
         }
       }
     },
+    "/api/v1/auth/users/{id}": {
+      "patch": {
+        "tags": ["Auth Service (:8001)"],
+        "operationId": "editUser",
+        "summary": "Cập nhật thông tin tài khoản",
+        "description": "Yêu cầu JWT. Người dùng chỉ được sửa tài khoản của chính mình; password được băm trước khi lưu.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": { "type": "string", "maxLength": 50 },
+                  "password": { "type": "string", "format": "password" },
+                  "ho_ten": { "type": "string", "maxLength": 100 },
+                  "sdt": { "type": "string", "maxLength": 15, "nullable": true },
+                  "email": { "type": "string", "format": "email", "maxLength": 100, "nullable": true }
+                },
+                "minProperties": 1
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Cập nhật tài khoản thành công" },
+          "400": { "description": "Dữ liệu không hợp lệ" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" },
+          "403": { "description": "Không được phép sửa tài khoản khác" },
+          "404": { "description": "Không tìm thấy tài khoản" },
+          "409": { "description": "Username hoặc email đã được sử dụng" }
+        }
+      },
+      "delete": {
+        "tags": ["Auth Service (:8001)"],
+        "operationId": "deleteUser",
+        "summary": "Xóa tài khoản người dùng",
+        "description": "Yêu cầu JWT. Người dùng chỉ được xóa tài khoản của chính mình.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } }
+        ],
+        "responses": {
+          "200": { "description": "Xóa tài khoản thành công" },
+          "400": { "description": "ID tài khoản không hợp lệ" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" },
+          "403": { "description": "Không được phép xóa tài khoản khác" },
+          "404": { "description": "Không tìm thấy tài khoản" }
+        }
+      }
+    },
     "/api/v1/fees": {
+      "get": {
+        "tags": ["Fee Service (:8002)"],
+        "operationId": "listFees",
+        "summary": "Lấy danh sách khoản học phí",
+        "description": "Yêu cầu JWT.",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Danh sách khoản học phí" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" }
+        }
+      },
       "post": {
         "tags": ["Fee Service (:8002)"],
         "operationId": "createFee",
@@ -94,6 +171,17 @@
       }
     },
     "/api/v1/fees/students": {
+      "get": {
+        "tags": ["Fee Service (:8002)"],
+        "operationId": "listStudents",
+        "summary": "Lấy danh sách sinh viên",
+        "description": "Yêu cầu JWT.",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Danh sách sinh viên" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" }
+        }
+      },
       "post": {
         "tags": ["Fee Service (:8002)"],
         "operationId": "createStudent",
@@ -131,6 +219,103 @@
           { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string" } }
         ],
         "responses": { "200": { "description": "Thông tin học phí" } }
+      },
+      "patch": {
+        "tags": ["Fee Service (:8002)"],
+        "operationId": "editStudent",
+        "summary": "Cập nhật thông tin sinh viên",
+        "description": "Yêu cầu JWT. Cập nhật MSSV và/hoặc họ tên; các khoản học phí liên kết sẽ được cập nhật MSSV tự động.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string", "maxLength": 20 } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mssv": { "type": "string", "maxLength": 20 },
+                  "ho_ten_sv": { "type": "string", "maxLength": 100 }
+                },
+                "minProperties": 1
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Cập nhật sinh viên thành công" },
+          "400": { "description": "Dữ liệu không hợp lệ" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" },
+          "404": { "description": "Không tìm thấy sinh viên" },
+          "409": { "description": "MSSV đã tồn tại" }
+        }
+      },
+      "delete": {
+        "tags": ["Fee Service (:8002)"],
+        "operationId": "deleteStudent",
+        "summary": "Xóa sinh viên",
+        "description": "Yêu cầu JWT. Không thể xóa sinh viên còn khoản học phí liên kết.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "mssv", "in": "path", "required": true, "schema": { "type": "string", "maxLength": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "Xóa sinh viên thành công" },
+          "400": { "description": "MSSV không hợp lệ" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" },
+          "404": { "description": "Không tìm thấy sinh viên" },
+          "409": { "description": "Sinh viên đang có khoản học phí liên kết" }
+        }
+      }
+    },
+    "/api/v1/fees/{ma_hp}": {
+      "patch": {
+        "tags": ["Fee Service (:8002)"],
+        "operationId": "editFee",
+        "summary": "Sửa khoản học phí",
+        "description": "Yêu cầu JWT. Cập nhật số tiền và/hoặc MSSV; không thay đổi trạng thái thanh toán.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "ma_hp", "in": "path", "required": true, "schema": { "type": "string", "maxLength": 50 } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mssv": { "type": "string", "maxLength": 20 },
+                  "so_tien_can_thanh_toan": { "type": "number", "exclusiveMinimum": 0 }
+                },
+                "minProperties": 1
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Cập nhật học phí thành công" },
+          "400": { "description": "Dữ liệu không hợp lệ" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" },
+          "404": { "description": "Không tìm thấy khoản học phí hoặc sinh viên" }
+        }
+      },
+      "delete": {
+        "tags": ["Fee Service (:8002)"],
+        "operationId": "deleteFee",
+        "summary": "Xóa khoản học phí",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "ma_hp", "in": "path", "required": true, "schema": { "type": "string", "maxLength": 50 } }
+        ],
+        "responses": {
+          "200": { "description": "Xóa học phí thành công" },
+          "400": { "description": "Mã học phí không hợp lệ" },
+          "401": { "description": "Token không hợp lệ hoặc hết hạn" },
+          "404": { "description": "Không tìm thấy khoản học phí" }
+        }
       }
     },
     "/api/v1/otp/send": {

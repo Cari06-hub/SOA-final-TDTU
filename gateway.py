@@ -47,9 +47,40 @@ class GatewayHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self): self._proxy()
     def do_PATCH(self): self._proxy()
+    def do_DELETE(self): self._proxy()
     def do_OPTIONS(self): self._proxy()
 
     def _resolve_dest_url(self, path):
+        if self.command in ("GET", "OPTIONS"):
+            list_routes = [
+                (r"^/api/v1/auth/users/?$", "http://localhost:8001/listUsers.php"),
+                (r"^/api/v1/fees/students/?$", "http://localhost:8002/listStudents.php"),
+                (r"^/api/v1/fees/?$", "http://localhost:8002/listFees.php"),
+            ]
+            for pattern, replacement in list_routes:
+                if re.match(pattern, path):
+                    return replacement
+
+        if self.command == "DELETE":
+            delete_routes = [
+                (r"^/api/v1/auth/users/([^/]+)/?$", r"http://localhost:8001/deleteUser.php?id=\1"),
+                (r"^/api/v1/fees/students/([^/]+)/?$", r"http://localhost:8002/deleteStudent.php?mssv=\1"),
+                (r"^/api/v1/fees/([^/]+)/?$", r"http://localhost:8002/deleteFee.php?ma_hp=\1"),
+            ]
+            for pattern, replacement in delete_routes:
+                if re.match(pattern, path):
+                    return re.sub(pattern, replacement, path)
+
+        if self.command in ("PATCH", "OPTIONS"):
+            patch_routes = [
+                (r"^/api/v1/auth/users/([^/]+)/?$", r"http://localhost:8001/editUser.php?id=\1"),
+                (r"^/api/v1/fees/students/([^/]+)/?$", r"http://localhost:8002/editStudent.php?mssv=\1"),
+                (r"^/api/v1/fees/([^/]+)/?$", r"http://localhost:8002/editFee.php?ma_hp=\1"),
+            ]
+            for pattern, replacement in patch_routes:
+                if re.match(pattern, path):
+                    return re.sub(pattern, replacement, path)
+
         for pattern, replacement in REST_MAP:
             if re.match(pattern, path):
                 return re.sub(pattern, replacement, path)
