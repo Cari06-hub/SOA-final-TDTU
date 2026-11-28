@@ -6,7 +6,7 @@ DB_CONFIG = {
     "port": 5432,
     "dbname": "db_otp",
     "user": "postgres",
-    "password": "5432"
+    "password": "123456"
 }
 
 class db_otp:

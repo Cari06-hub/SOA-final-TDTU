@@ -22,12 +22,27 @@ $authUser = jwt_require_auth();
 $userId = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT, [
     'options' => ['min_range' => 1]
 ]);
-if ($userId === false || !isset($authUser['sub']) || (string)$authUser['sub'] !== (string)$userId) {
-    http_response_code($userId === false ? 400 : 403);
-    echo json_encode([
-        "status" => "error",
-        "message" => $userId === false ? "ID tài khoản không hợp lệ" : "Bạn chỉ được xóa tài khoản của mình"
-    ]);
+
+// Validate userId trước
+if ($userId === false || $userId === null) {
+    http_response_code(400);
+    echo json_encode(["status" => "error", "message" => "ID tài khoản không hợp lệ"]);
+    exit();
+}
+
+$isAdmin = isset($authUser['role']) && $authUser['role'] === 'admin';
+// So sánh int với int (ép kiểu rõ ràng cả hai phía)
+$isSelf  = isset($authUser['sub']) && (int)$authUser['sub'] === (int)$userId;
+
+// Debug header (xóa sau khi fix xong)
+header("X-Debug-Sub: " . ($authUser['sub'] ?? 'null'));
+header("X-Debug-UserId: " . $userId);
+header("X-Debug-IsSelf: " . ($isSelf ? 'true' : 'false'));
+header("X-Debug-IsAdmin: " . ($isAdmin ? 'true' : 'false'));
+
+if (!$isAdmin && !$isSelf) {
+    http_response_code(403);
+    echo json_encode(["status" => "error", "message" => "Bạn chỉ được xóa tài khoản của mình"]);
     exit();
 }
 

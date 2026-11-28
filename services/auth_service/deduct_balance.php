@@ -10,10 +10,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 require_once "jwt_helper.php";
-$authUser = jwt_require_auth(); // Trả 401 nếu token sai/thiếu
+$authUser = jwt_require_auth();
 
 require_once "db_auth.php";
-
 
 $input = json_decode(file_get_contents("php://input"), true);
 $userId = $input['user_id'] ?? null;
@@ -29,6 +28,24 @@ $db = database::getConnection();
 try {
     $db->beginTransaction();
 
+    // SELECT FOR UPDATE: lock row để tránh race condition đọc-ghi đồng thời
+    $lockStmt = $db->prepare("SELECT so_du_kha_dung FROM TaiKhoan WHERE id = ? FOR UPDATE");
+    $lockStmt->execute([$userId]);
+    $row = $lockStmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$row) {
+        $db->rollBack();
+        http_response_code(404);
+        echo json_encode(["status" => "error", "message" => "Tài khoản không tồn tại"]);
+        exit();
+    }
+
+    if ((float)$row['so_du_kha_dung'] < (float)$amount) {
+        $db->rollBack();
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "Số dư không đủ"]);
+        exit();
+    }
 
     $updateStmt = $db->prepare(
         "UPDATE TaiKhoan

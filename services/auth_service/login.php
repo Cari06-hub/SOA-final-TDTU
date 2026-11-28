@@ -22,7 +22,7 @@ if (empty($username) || empty($password)) {
     exit();
 }
 
-$stmt = $pdo->prepare("SELECT id, username, password, ho_ten, sdt, email, so_du_kha_dung FROM TaiKhoan WHERE username = ?");
+$stmt = $pdo->prepare("SELECT id, username, password, ho_ten, sdt, email, so_du_kha_dung, role FROM TaiKhoan WHERE username = ?");
 $stmt->execute([$username]);
 $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -33,6 +33,7 @@ if ($user && password_verify($password, $user['password'])) {
         'username' => $user['username'],
         'ho_ten'   => $user['ho_ten'],
         'email'    => $user['email'],
+        'role'     => $user['role'] ?? 'user',
     ]);
 
     http_response_code(200);

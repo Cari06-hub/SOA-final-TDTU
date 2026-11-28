@@ -4,12 +4,30 @@
         .site-header .logo { font-size: 20px; font-weight: 700; color: #007bff; text-decoration: none; }
         .site-header nav a { color: #555; text-decoration: none; margin-left: 20px; font-size: 14px; }
         .site-header nav a:hover { color: #007bff; }
+        .site-header nav a.logout { color: #dc3545; }
+        .site-header nav a.logout:hover { color: #a71d2a; }
+        .user-greeting { font-size: 13px; color: #888; margin-left: 20px; }
     </style>
     <div class="site-header">
-        <a href="#" class="logo">KTHDV Portal</a>
+        <a href="fee_payment.html" class="logo">iBanking TDTU</a>
         <nav>
-            <a href="#">Trang chủ</a>
-            <a href="#">Trợ giúp</a>
+            <a href="fee_payment.html">Thanh toán học phí</a>
+            <a href="history.html">Lịch sử giao dịch</a>
+            <a href="#" class="logout" id="logoutBtn">Đăng xuất</a>
         </nav>
     </div>
+    <script>
+        (function() {
+            const btn = document.getElementById('logoutBtn');
+            if (btn) {
+                btn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    localStorage.removeItem('access_token');
+                    localStorage.removeItem('currentUser');
+                    localStorage.removeItem('ma_gd');
+                    window.location.href = '/login.html';
+                });
+            }
+        })();
+    </script>
 </header>

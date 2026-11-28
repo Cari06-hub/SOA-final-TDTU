@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="vi">
 
 <head>
@@ -263,16 +263,54 @@
         const savedUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
         const currentUser = savedUser;
 
+        if (!currentUser || !localStorage.getItem('access_token')) {
+            window.location.href = 'login.html';
+        }
+
+        // Hiển thị thông báo thành công nếu redirect từ otp_verify
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('payment_success') === 'true') {
+            const alertBox = document.getElementById('alertBox');
+            alertBox.style.display = 'block';
+            alertBox.className = 'alert alert-success';
+            alertBox.textContent = '✅ Thanh toán học phí thành công! Email xác nhận đã được gửi đến hộp thư của bạn.';
+            window.history.replaceState({}, document.title, 'fee_payment.html');
+        }
+
         // Helper: trả về header có Bearer token
         function getAuthHeaders(extra) {
             const token = localStorage.getItem('access_token') || '';
             return Object.assign({ 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, extra);
         }
 
-        document.getElementById('payerName').value = currentUser.ho_ten;
-        document.getElementById('payerPhone').value = currentUser.sdt;
-        document.getElementById('payerEmail').value = currentUser.email;
-        document.getElementById('payerBalanceDisplay').value = currentUser.so_du_kha_dung.toLocaleString('vi-VN') + " đ";
+        document.getElementById('payerName').value = currentUser.ho_ten || '';
+        document.getElementById('payerPhone').value = currentUser.sdt || '';
+        document.getElementById('payerEmail').value = currentUser.email || '';
+        document.getElementById('payerBalanceDisplay').value = 'Đang tải...';
+
+        // Lấy số dư realtime từ API
+        async function loadRealtimeBalance() {
+            try {
+                const token = localStorage.getItem('access_token') || '';
+                const res = await fetch('/api/v1/auth/users/me', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.status === 'success' && data.data) {
+                        currentUser.so_du_kha_dung = data.data.so_du_kha_dung;
+                        document.getElementById('payerBalanceDisplay').value =
+                            data.data.so_du_kha_dung.toLocaleString('vi-VN') + ' đ';
+                        validateForm();
+                    }
+                }
+            } catch(e) {
+                // Fallback: dùng giá trị từ localStorage
+                document.getElementById('payerBalanceDisplay').value =
+                    (currentUser.so_du_kha_dung || 0).toLocaleString('vi-VN') + ' đ';
+            }
+        }
+        loadRealtimeBalance();
 
         let currentFeeAmount = 0;
         let isFeeValid = false;

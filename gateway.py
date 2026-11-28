@@ -9,6 +9,7 @@ REST_MAP = [
     # Auth
     (r"^/api/v1/auth/login/?$", "http://localhost:8001/login.php"),
     (r"^/api/v1/auth/users/?$", "http://localhost:8001/createUser.php"),
+    (r"^/api/v1/auth/users/me/?$", "http://localhost:8001/getBalance.php"),
     (r"^/api/v1/auth/users/([^/]+)/deduct/?$", r"http://localhost:8001/deduct_balance.php"),
     (r"^/api/v1/auth/users/([^/]+)/refund/?$", r"http://localhost:8001/refund_balance.php"),
     # Fee
@@ -20,9 +21,11 @@ REST_MAP = [
     # OTP
     (r"^/api/v1/otp/send/?$", "http://localhost:8003/send-otp"),
     (r"^/api/v1/otp/verify/?$", "http://localhost:8003/verify-otp"),
+    (r"^/api/v1/otp/confirm-email/?$", "http://localhost:8003/send-confirmation"),
     # Payment
     (r"^/api/v1/payments/?$", "http://localhost:8004/createPayment"),
     (r"^/api/v1/payments/confirm/?$", "http://localhost:8004/payment"),
+    (r"^/api/v1/payments/history/?$", "http://localhost:8004/history"),
 ]
 ROUTES = {
     "/api/auth": "http://localhost:8001",
@@ -37,7 +40,7 @@ class GatewayHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=UI_DIR, **kwargs)
 
-    def do_GET(self): 
+    def do_GET(self):
         if self.path in ["/", ""]:
             self.send_response(302)
             self.send_header("Location", "/login.html")
@@ -51,15 +54,24 @@ class GatewayHandler(http.server.SimpleHTTPRequestHandler):
     def do_OPTIONS(self): self._proxy()
 
     def _resolve_dest_url(self, path):
+        # Strip query string for matching
+        path_no_qs = path.split("?")[0]
+        qs = path[len(path_no_qs):]  # includes "?" if present
+
         if self.command in ("GET", "OPTIONS"):
             list_routes = [
+                (r"^/api/v1/auth/users/me/?$", "http://localhost:8001/getBalance.php"),
                 (r"^/api/v1/auth/users/?$", "http://localhost:8001/listUsers.php"),
                 (r"^/api/v1/fees/students/?$", "http://localhost:8002/listStudents.php"),
                 (r"^/api/v1/fees/?$", "http://localhost:8002/listFees.php"),
+                (r"^/api/v1/payments/history/?$", "http://localhost:8004/history"),
             ]
             for pattern, replacement in list_routes:
-                if re.match(pattern, path):
-                    return replacement
+                if re.match(pattern, path_no_qs):
+                    dest = replacement
+                    if qs:
+                        dest += qs
+                    return dest
 
         if self.command == "DELETE":
             delete_routes = [
@@ -68,8 +80,8 @@ class GatewayHandler(http.server.SimpleHTTPRequestHandler):
                 (r"^/api/v1/fees/([^/]+)/?$", r"http://localhost:8002/deleteFee.php?ma_hp=\1"),
             ]
             for pattern, replacement in delete_routes:
-                if re.match(pattern, path):
-                    return re.sub(pattern, replacement, path)
+                if re.match(pattern, path_no_qs):
+                    return re.sub(pattern, replacement, path_no_qs)
 
         if self.command in ("PATCH", "OPTIONS"):
             patch_routes = [
@@ -78,12 +90,15 @@ class GatewayHandler(http.server.SimpleHTTPRequestHandler):
                 (r"^/api/v1/fees/([^/]+)/?$", r"http://localhost:8002/editFee.php?ma_hp=\1"),
             ]
             for pattern, replacement in patch_routes:
-                if re.match(pattern, path):
-                    return re.sub(pattern, replacement, path)
+                if re.match(pattern, path_no_qs):
+                    return re.sub(pattern, replacement, path_no_qs)
 
         for pattern, replacement in REST_MAP:
-            if re.match(pattern, path):
-                return re.sub(pattern, replacement, path)
+            if re.match(pattern, path_no_qs):
+                dest = re.sub(pattern, replacement, path_no_qs)
+                if qs:
+                    dest += qs
+                return dest
         for prefix, target_host in ROUTES.items():
             if path.startswith(prefix):
                 return target_host + path[len(prefix):]
@@ -97,7 +112,7 @@ class GatewayHandler(http.server.SimpleHTTPRequestHandler):
 
         content_len = int(self.headers.get('Content-Length', 0))
         body = self.rfile.read(content_len) if content_len > 0 else None
-        
+
         req = urllib.request.Request(dest_url, data=body, method=self.command)
         for k, v in self.headers.items():
             if k.lower() not in ['host', 'content-length']:
@@ -119,7 +134,7 @@ class GatewayHandler(http.server.SimpleHTTPRequestHandler):
             self.send_response(502)
             self.end_headers()
             self.wfile.write(f'{{"status":"error","message":"Bad Gateway: {str(e)}"}}'.encode("utf-8"))
-                
+
 if __name__ == "__main__":
     print(f"API Gateway dang chay tai: http://localhost:{PORT}")
     http.server.HTTPServer(("", PORT), GatewayHandler).serve_forever()

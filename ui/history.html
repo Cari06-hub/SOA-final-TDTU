@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lịch sử giao dịch</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { display: flex; flex-direction: column; min-height: 100vh; background: #f0f2f5; color: #333; }
+        main { flex: 1; padding: 30px 15px; max-width: 900px; margin: 0 auto; width: 100%; }
+        h2 { color: #007bff; margin-bottom: 20px; font-size: 22px; }
+        .card { background: #fff; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 25px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 12px 14px; border-bottom: 1px solid #e0e0e0; text-align: left; font-size: 14px; }
+        th { background: #f8f9fa; font-weight: 600; color: #555; }
+        tr:hover { background: #f5f8ff; }
+        .badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+        .badge-success { background: #d4edda; color: #155724; }
+        .badge-failed  { background: #f8d7da; color: #721c24; }
+        .badge-processing { background: #fff3cd; color: #856404; }
+        .empty { text-align: center; color: #aaa; padding: 40px 0; font-size: 15px; }
+        .back-btn { display: inline-block; margin-bottom: 20px; color: #007bff; text-decoration: none; font-size: 14px; }
+        .back-btn:hover { text-decoration: underline; }
+        .loading { text-align: center; color: #aaa; padding: 30px; }
+    </style>
+</head>
+<body>
+    <div id="header-container"></div>
+
+    <main>
+        <a href="fee_payment.html" class="back-btn">← Quay lại Thanh toán</a>
+        <h2>📋 Lịch sử giao dịch</h2>
+        <div class="card">
+            <div id="tableContainer" class="loading">Đang tải dữ liệu...</div>
+        </div>
+    </main>
+
+    <div id="footer-container"></div>
+
+    <script>
+        async function loadComponents() {
+            try {
+                const [hRes, fRes] = await Promise.all([fetch('header.html'), fetch('footer.html')]);
+                if (hRes.ok) document.getElementById('header-container').innerHTML = await hRes.text();
+                if (fRes.ok) document.getElementById('footer-container').innerHTML = await fRes.text();
+            } catch(e) {}
+        }
+        loadComponents();
+
+        const token = localStorage.getItem('access_token');
+        const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+
+        if (!token || !currentUser.id) {
+            window.location.href = 'login.html';
+        }
+
+        function statusBadge(s) {
+            if (s === 'SUCCESS')    return '<span class="badge badge-success">Thành công</span>';
+            if (s === 'FAILED')     return '<span class="badge badge-failed">Thất bại</span>';
+            if (s === 'PROCESSING') return '<span class="badge badge-processing">Đang xử lý</span>';
+            return `<span class="badge">${s}</span>`;
+        }
+
+        function formatMoney(n) {
+            return Number(n).toLocaleString('vi-VN') + ' đ';
+        }
+
+        function formatDate(s) {
+            if (!s) return '';
+            const d = new Date(s);
+            if (isNaN(d)) return s;
+            return d.toLocaleString('vi-VN');
+        }
+
+        async function loadHistory() {
+            const container = document.getElementById('tableContainer');
+            try {
+                const res = await fetch(`/api/v1/payments/history?user_id=${currentUser.id}`, {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+
+                if (!data.data || data.data.length === 0) {
+                    container.innerHTML = '<p class="empty">Bạn chưa có giao dịch nào.</p>';
+                    return;
+                }
+
+                let rows = data.data.map(tx => `
+                    <tr>
+                        <td>${tx.ma_gd}</td>
+                        <td>${tx.ma_hp}</td>
+                        <td>${formatMoney(tx.so_tien)}</td>
+                        <td>${statusBadge(tx.trang_thai)}</td>
+                        <td>${formatDate(tx.thoi_gian_tao)}</td>
+                    </tr>
+                `).join('');
+
+                container.innerHTML = `
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Mã giao dịch</th>
+                                <th>Mã học phí</th>
+                                <th>Số tiền</th>
+                                <th>Trạng thái</th>
+                                <th>Thời gian</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                `;
+            } catch(e) {
+                container.innerHTML = '<p class="empty">Không thể tải lịch sử giao dịch.</p>';
+            }
+        }
+
+        loadHistory();
+    </script>
+</body>
+</html>

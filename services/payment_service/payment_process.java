@@ -52,6 +52,22 @@ public class payment_process {
         }
     }
 
+    // Lay email tu JWT payload
+    public static String extractEmailFromJwt(String token) {
+        try {
+            String[] parts = token.split("\\.");
+            if (parts.length != 3) return null;
+            String payloadJson = new String(Base64.getUrlDecoder().decode(
+                parts[1] + "==".substring(0, (4 - parts[1].length() % 4) % 4)), StandardCharsets.UTF_8);
+            Pattern emailPattern = Pattern.compile("\"email\"\\s*:\\s*\"([^\"]+)\"");
+            Matcher m = emailPattern.matcher(payloadJson);
+            if (m.find()) return m.group(1);
+            return null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     // Lay Bearer token tu Authorization header
     public static String extractBearerToken(HttpExchange exchange) {
         String authHeader = exchange.getRequestHeaders().getFirst("Authorization");
@@ -67,8 +83,8 @@ public class payment_process {
             HttpServer server = HttpServer.create(new InetSocketAddress(8004), 0);
 
             server.createContext("/createPayment", new CreatePaymentHandler());
-
             server.createContext("/payment", new ExecutePaymentHandler());
+            server.createContext("/history", new HistoryHandler());
 
             server.setExecutor(null);
             server.start();
@@ -90,8 +106,8 @@ public class payment_process {
     private static void sendResponse(HttpExchange exchange, int statusCode, String responseJson) throws IOException {
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=UTF-8");
         exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
-        exchange.getResponseHeaders().set("Access-Control-Allow-Methods", "POST, OPTIONS");
-        exchange.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type");
+        exchange.getResponseHeaders().set("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
+        exchange.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
         byte[] bytes = responseJson.getBytes(StandardCharsets.UTF_8);
         exchange.sendResponseHeaders(statusCode, bytes.length);
@@ -201,6 +217,8 @@ public class payment_process {
 
                 boolean transaction = executePaymentTransaction(maGd, token);
                 if (transaction) {
+                    // Lấy thông tin giao dịch để gửi email xác nhận
+                    sendConfirmationEmail(maGd, token);
                     String res = String.format("{\"status\":\"success\", \"ma_gd\":\"%s\"}", maGd);
                     sendResponse(exchange, 200, res);
                 } else {
@@ -213,22 +231,91 @@ public class payment_process {
         }
     }
 
-    public static String generateMaGd() {
+    static class HistoryHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
+            exchange.getResponseHeaders().set("Access-Control-Allow-Methods", "GET, OPTIONS");
+            exchange.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+
+            if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
+                exchange.sendResponseHeaders(200, -1);
+                return;
+            }
+
+            String token = extractBearerToken(exchange);
+            if (token == null || !verifyJwt(token)) {
+                sendResponse(exchange, 401, "{\"status\":\"error\",\"message\":\"Token không hợp lệ\"}");
+                return;
+            }
+
+            if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+                exchange.sendResponseHeaders(405, -1);
+                return;
+            }
+
+            // Lấy user_id từ query string
+            String query = exchange.getRequestURI().getQuery();
+            String userId = null;
+            if (query != null) {
+                for (String param : query.split("&")) {
+                    String[] kv = param.split("=", 2);
+                    if (kv.length == 2 && kv[0].equals("user_id")) {
+                        userId = kv[1];
+                    }
+                }
+            }
+
+            if (userId == null) {
+                sendResponse(exchange, 400, "{\"status\":\"error\",\"message\":\"Thiếu user_id\"}");
+                return;
+            }
+
+            try {
+                String sql = "SELECT ma_gd, user_id, ma_hp, so_tien, trang_thai, thoi_gian_tao FROM GiaoDich WHERE user_id = ? ORDER BY thoi_gian_tao DESC";
+                StringBuilder sb = new StringBuilder("[");
+                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    ps.setInt(1, Integer.parseInt(userId));
+                    ResultSet rs = ps.executeQuery();
+                    boolean first = true;
+                    while (rs.next()) {
+                        if (!first) sb.append(",");
+                        first = false;
+                        sb.append(String.format(
+                            "{\"ma_gd\":\"%s\",\"user_id\":%d,\"ma_hp\":\"%s\",\"so_tien\":%d,\"trang_thai\":\"%s\",\"thoi_gian_tao\":\"%s\"}",
+                            rs.getString("ma_gd"),
+                            rs.getInt("user_id"),
+                            rs.getString("ma_hp"),
+                            rs.getLong("so_tien"),
+                            rs.getString("trang_thai"),
+                            rs.getString("thoi_gian_tao")
+                        ));
+                    }
+                }
+                sb.append("]");
+                sendResponse(exchange, 200, "{\"status\":\"success\",\"data\":" + sb.toString() + "}");
+            } catch (Exception e) {
+                sendResponse(exchange, 500, "{\"status\":\"error\",\"message\":\"Lỗi truy vấn lịch sử\"}");
+            }
+        }
+    }
+
+    // Sinh ma giao dich dung SEQUENCE de tranh race condition
+    public static synchronized String generateMaGd() {
         try {
-            String sql = "SELECT MAX(ma_gd) FROM GiaoDich";
+            // Dung SEQUENCE cua PostgreSQL thay vi MAX()
+            String sql = "SELECT nextval('giaodich_id_seq')";
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ResultSet rs = ps.executeQuery();
                 if (rs.next()) {
-                    String maGd = rs.getString(1);
-                    if (maGd != null && maGd.startsWith("GD")) {
-                        return "GD" + (Integer.parseInt(maGd.substring(2)) + 1);
-                    }
+                    long nextVal = rs.getLong(1);
+                    return "GD" + nextVal;
                 }
             }
         } catch (Exception e) {
             System.err.println("Loi khi sinh ma giao dich: " + e.getMessage());
         }
-        return "GD1";
+        return "GD" + System.currentTimeMillis();
     }
 
     public static boolean isPaymentProcessing(String ma_hp, int user_id) {
@@ -255,7 +342,7 @@ public class payment_process {
             if (isPaymentProcessing(ma_hp, userId)) {
                 return null;
             }
-            String cancelSql = "UPDATE GiaoDich SET trang_thai = 'FAILED' WHERE ma_hp = ? AND   user_id = ? AND trang_thai='PROCESSING'";
+            String cancelSql = "UPDATE GiaoDich SET trang_thai = 'FAILED' WHERE ma_hp = ? AND user_id = ? AND trang_thai='PROCESSING'";
             try (PreparedStatement ps = conn.prepareStatement(cancelSql)) {
                 ps.setString(1, ma_hp);
                 ps.setInt(2, userId);
@@ -294,7 +381,6 @@ public class payment_process {
         try {
             conn.setAutoCommit(false);
             String sql = "SELECT * FROM GiaoDich WHERE ma_gd = ?";
-            String trang_thai = "";
             int user_id = 0;
             long amount = 0;
             String ma_hp = "";
@@ -356,6 +442,56 @@ public class payment_process {
         }
     }
 
+    // Gui email xac nhan sau khi giao dich thanh cong
+    public static void sendConfirmationEmail(String maGd, String token) {
+        try {
+            // Lay thong tin giao dich
+            String sql = "SELECT user_id, ma_hp, so_tien FROM GiaoDich WHERE ma_gd = ?";
+            long soTien = 0;
+            String maHp = "";
+            int userId = 0;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, maGd);
+                ResultSet rs = ps.executeQuery();
+                if (rs.next()) {
+                    userId = rs.getInt("user_id");
+                    maHp = rs.getString("ma_hp");
+                    soTien = rs.getLong("so_tien");
+                }
+            }
+
+            // Lay email tu JWT
+            String email = extractEmailFromJwt(token);
+            if (email == null || email.isEmpty()) return;
+
+            // Goi OTP service de gui email xac nhan
+            String payload = String.format(
+                "{\"email\":\"%s\",\"ma_gd\":\"%s\",\"so_tien\":%d,\"ma_hp\":\"%s\"}",
+                email, maGd, soTien, maHp
+            );
+            String[] urls = {
+                "http://localhost:8003/send-confirmation",
+                "http://127.0.0.1:8003/send-confirmation"
+            };
+            HttpClient client = HttpClient.newHttpClient();
+            for (String url : urls) {
+                try {
+                    HttpRequest request = HttpRequest.newBuilder()
+                        .uri(URI.create(url))
+                        .header("Content-Type", "application/json")
+                        .header("Authorization", "Bearer " + token)
+                        .POST(HttpRequest.BodyPublishers.ofString(payload))
+                        .build();
+                    HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                    System.out.println("Email xac nhan: " + response.body());
+                    return;
+                } catch (Exception ignored) {}
+            }
+        } catch (Exception e) {
+            System.err.println("Loi gui email xac nhan: " + e.getMessage());
+        }
+    }
+
     public static void refundBalance(int user_id, long amount, String token) {
         String payload = String.format("{\"user_id\":%d,\"amount\":%d}", user_id, amount);
         String[] urls = {
@@ -379,8 +515,6 @@ public class payment_process {
         System.err.println("Error while refunding balance");
     }
 
-  
-
     public static boolean isFeePaid(String ma_hp, String token) {
         String[] urls = {
                 "http://[::1]:8002/check_fee_status.php?ma_hp=" + ma_hp,
@@ -401,6 +535,7 @@ public class payment_process {
         System.err.println("Loi khi kiem tra trang thai hoc phi tren ca IPv6 va IPv4");
         return false;
     }
+
     public static boolean updateFeeStatus(String ma_hp, String token) {
         String[] urls = {
                 "http://[::1]:8002/updateFee.php?ma_hp=" + ma_hp,
@@ -413,8 +548,12 @@ public class payment_process {
                         .uri(URI.create(url))
                         .header("Content-Type", "application/json")
                         .header("Authorization", "Bearer " + token)
+                        .GET()
                         .build();
                 HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                System.out.println("[DEBUG updateFeeStatus: " + response.body() + "]");
+                // Trả false nếu conflict (409) - học phí đã được thanh toán bởi GD khác
+                if (response.statusCode() == 409) return false;
                 return response.body().contains("success");
             } catch (Exception ignored) {
             }
