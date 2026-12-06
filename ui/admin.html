@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản trị · iBanking TDTU</title>
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Quản trị dữ liệu</h1>
+      <p>Quản lý tài khoản, sinh viên, khoản học phí và theo dõi toàn bộ giao dịch.</p>
+    </div>
+    <button class="btn btn-primary" id="addBtn" type="button">Thêm mới</button>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="users" aria-selected="true">Tài khoản</button>
+    <button role="tab" data-tab="students" aria-selected="false">Sinh viên</button>
+    <button role="tab" data-tab="fees" aria-selected="false">Học phí</button>
+    <button role="tab" data-tab="payments" aria-selected="false">Tất cả giao dịch</button>
+  </div>
+
+  <section class="panel">
+    <div class="table-wrap"><table class="data"><thead id="head"></thead><tbody id="body"></tbody></table></div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog" id="dlgForm">
+    <h2 id="dlgTitle"></h2>
+    <div id="dlgFields" style="display:grid;gap:12px"></div>
+    <div id="dlgError" class="alert bad hidden"></div>
+    <div class="actions">
+      <button class="btn btn-ghost" value="cancel" formnovalidate type="submit">Hủy</button>
+      <button class="btn btn-primary" id="dlgSave" value="save" type="submit">Lưu</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="assets/app.js"></script>
+<script>
+  App.requireLogin({ admin: true });
+  const $ = (id) => document.getElementById(id);
+  const { esc, vnd } = App;
+  let tab = "users";
+
+  const TABS = {
+    users: {
+      url: "/api/v1/users",
+      head: ["ID", "Tài khoản", "Họ tên", "Email / SĐT", "Vai trò", "Số dư", ""],
+      row: (u) => [u.id, esc(u.username), esc(u.ho_ten), `${esc(u.email)}<div class="muted" style="font-size:13px">${esc(u.sdt)}</div>`,
+        u.vai_tro === "ADMIN" ? '<span class="badge info">Quản trị</span>' : '<span class="badge mute">Người dùng</span>',
+        `<span class="num">${vnd(u.so_du_kha_dung)}</span>`,
+        `<button class="btn btn-ghost btn-sm" data-act="topup" data-id="${u.id}">Đổi số dư</button>
+         <button class="btn btn-danger btn-sm" data-act="del" data-id="${u.id}">Xóa</button>`],
+      create: { title: "Thêm tài khoản", fields: [["username", "Tên đăng nhập"], ["password", "Mật khẩu", "password"], ["ho_ten", "Họ tên"],
+        ["sdt", "Số điện thoại"], ["email", "Email", "email"], ["so_du_kha_dung", "Số dư ban đầu", "number"]] },
+      del: (id) => `/api/v1/users/${id}`,
+    },
+    students: {
+      url: "/api/v1/students",
+      head: ["MSSV", "Họ tên", "Khoa", ""],
+      row: (s) => [esc(s.mssv), esc(s.ho_ten), esc(s.khoa), `<button class="btn btn-danger btn-sm" data-act="del" data-id="${esc(s.mssv)}">Xóa</button>`],
+      create: { title: "Thêm sinh viên", fields: [["mssv", "MSSV"], ["ho_ten", "Họ tên"], ["khoa", "Khoa"]] },
+      del: (id) => `/api/v1/students/${encodeURIComponent(id)}`,
+    },
+    fees: {
+      url: "/api/v1/fees",
+      head: ["Mã học phí", "Sinh viên", "Học kỳ", "Số tiền", "Trạng thái", "Giao dịch", ""],
+      row: (f) => [esc(f.ma_hp), `${esc(f.ho_ten_sv)}<div class="muted" style="font-size:13px">${esc(f.mssv)}</div>`, esc(f.hoc_ky),
+        `<span class="num">${vnd(f.so_tien)}</span>`, App.badge(App.FEE_STATUS, f.trang_thai),
+        `<span class="num" style="font-size:13px">${esc(f.ma_gd_thanh_toan || f.ma_gd_giu_cho || "")}</span>`,
+        f.trang_thai === "CHUA_THANH_TOAN" ? `<button class="btn btn-danger btn-sm" data-act="del" data-id="${esc(f.ma_hp)}">Xóa</button>` : ""],
+      create: { title: "Tạo khoản học phí", fields: [["mssv", "MSSV"], ["hoc_ky", "Học kỳ (VD: HK2-2026-2027)"], ["so_tien", "Số tiền", "number"],
+        ["noi_dung", "Nội dung"], ["han_nop", "Hạn nộp", "date"]] },
+      del: (id) => `/api/v1/fees/${encodeURIComponent(id)}`,
+    },
+    payments: {
+      url: "/api/v1/payments?limit=200",
+      head: ["Thời gian", "Mã giao dịch", "Người nộp", "Sinh viên", "Số tiền", "Trạng thái"],
+      row: (t) => [App.dateTime(t.ngay_tao), `<a href="result.html?gd=${encodeURIComponent(t.ma_gd)}">${esc(t.ma_gd)}</a>`, esc(t.nguoi_nop.ho_ten),
+        `${esc(t.ho_ten_sv)} (${esc(t.mssv)})`, `<span class="num">${vnd(t.so_tien)}</span>`,
+        App.badge(App.TX_STATUS, t.trang_thai) + (t.ma_loi ? `<div class="muted" style="font-size:12px">${esc(t.ma_loi)}</div>` : "")],
+    },
+  };
+
+  async function load() {
+    const t = TABS[tab];
+    $("addBtn").classList.toggle("hidden", !t.create);
+    $("head").innerHTML = `<tr>${t.head.map((h) => `<th>${h}</th>`).join("")}</tr>`;
+    $("body").innerHTML = `<tr><td class="empty" colspan="${t.head.length}">Đang tải…</td></tr>`;
+    try {
+      const { data } = await App.api(t.url);
+      $("body").innerHTML = data.length ? data.map((r) => `<tr>${t.row(r).map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")
+        : `<tr><td class="empty" colspan="${t.head.length}">Chưa có dữ liệu.</td></tr>`;
+    } catch (e) {
+      $("body").innerHTML = `<tr><td class="empty" colspan="${t.head.length}">${esc(e.message)}</td></tr>`;
+    }
+  }
+
+  function openDialog(title, fields, onSave) {
+    $("dlgTitle").textContent = title;
+    $("dlgError").classList.add("hidden");
+    $("dlgFields").innerHTML = fields.map(([name, label, type = "text", value = ""]) => `
+      <div class="field"><label for="f_${name}">${esc(label)}</label>
+      <input class="input" id="f_${name}" name="${name}" type="${type}" value="${esc(value)}" ${type === "number" ? 'min="0" step="1000"' : ""}></div>`).join("");
+    $("dlg").showModal();
+    $("dlgForm").onsubmit = async (e) => {
+      if (e.submitter?.value !== "save") return;
+      e.preventDefault();
+      const body = {};
+      new FormData($("dlgForm")).forEach((v, k) => { if (v !== "") body[k] = v; });
+      try {
+        await onSave(body);
+        $("dlg").close();
+        App.toast("Đã lưu", "ok");
+        load();
+      } catch (err) {
+        const box = $("dlgError");
+        box.textContent = err.message + (err.details && Object.keys(err.details).length ? ": " + Object.entries(err.details).map(([k, v]) => `${k} – ${v}`).join("; ") : "");
+        box.classList.remove("hidden");
+      }
+    };
+  }
+
+  $("addBtn").addEventListener("click", () => {
+    const t = TABS[tab];
+    openDialog(t.create.title, t.create.fields, (body) => App.api(t.url.split("?")[0], { method: "POST", body }));
+  });
+
+  $("body").addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-act]");
+    if (!b) return;
+    if (b.dataset.act === "del") {
+      if (!confirm(`Xóa ${b.dataset.id}?`)) return;
+      try { await App.api(TABS[tab].del(b.dataset.id), { method: "DELETE" }); App.toast("Đã xóa", "ok"); load(); }
+      catch (err) { App.toast(err.message, "bad"); }
+    }
+    if (b.dataset.act === "topup") {
+      openDialog("Cập nhật số dư", [["so_du_kha_dung", "Số dư mới", "number"]],
+        (body) => App.api(`/api/v1/users/${b.dataset.id}`, { method: "PATCH", body }));
+    }
+  });
+
+  document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+    tab = b.dataset.tab;
+    document.querySelectorAll("[data-tab]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+    load();
+  }));
+  load();
+</script>
+</body>
+</html>

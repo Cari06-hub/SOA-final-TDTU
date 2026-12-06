@@ -1,0 +1,65 @@
+@startuml use-case
+!include _style.iuml
+title Use Case Diagram - Phân hệ đóng học phí iBanking
+left to right direction
+
+actor "Người nộp tiền\n(Khách hàng iBanking)" as User
+actor "Quản trị viên" as Admin
+actor "Hệ thống Email\n(SMTP)" as Mail <<external>>
+actor "Bộ hẹn giờ\n(Scheduler)" as Timer <<system>>
+User <|-- Admin
+
+rectangle "Phân hệ thanh toán học phí" {
+  usecase "Đăng nhập" as UC_Login
+  usecase "Xem thông tin tài khoản\n& số dư khả dụng" as UC_Me
+  usecase "Tra cứu học phí theo MSSV" as UC_Lookup
+  usecase "Thanh toán học phí" as UC_Pay
+  usecase "Kiểm tra học phí & số dư" as UC_Check
+  usecase "Nhận OTP qua email" as UC_SendOtp
+  usecase "Xác thực OTP" as UC_Verify
+  usecase "Gửi lại OTP" as UC_Resend
+  usecase "Hủy giao dịch" as UC_Cancel
+  usecase "Trừ tiền, gạch nợ,\nlưu lịch sử giao dịch" as UC_Execute
+  usecase "Nhận email xác nhận" as UC_Confirm
+  usecase "Xem kết quả giao dịch" as UC_Result
+  usecase "Xem lịch sử giao dịch" as UC_History
+  usecase "Xem biến động số dư" as UC_Ledger
+  usecase "Quản lý tài khoản\n(tạo, sửa, nạp số dư)" as UC_Users
+  usecase "Quản lý sinh viên" as UC_Students
+  usecase "Quản lý khoản học phí" as UC_Fees
+  usecase "Theo dõi tất cả giao dịch" as UC_AllTx
+  usecase "Hủy giao dịch quá hạn OTP\n& đối soát giao dịch lỗi" as UC_Expire
+}
+
+User --> UC_Login
+User --> UC_Me
+User --> UC_Lookup
+User --> UC_Pay
+User --> UC_Result
+User --> UC_History
+User --> UC_Ledger
+
+UC_Pay ..> UC_Lookup : <<include>>
+UC_Pay ..> UC_Check : <<include>>
+UC_Pay ..> UC_SendOtp : <<include>>
+UC_Pay ..> UC_Verify : <<include>>
+UC_Verify ..> UC_Execute : <<include>>
+UC_Execute ..> UC_Confirm : <<include>>
+UC_Resend .> UC_Verify : <<extend>>
+UC_Cancel .> UC_Pay : <<extend>>
+
+Admin --> UC_Users
+Admin --> UC_Students
+Admin --> UC_Fees
+Admin --> UC_AllTx
+
+UC_SendOtp --> Mail
+UC_Confirm --> Mail
+Timer --> UC_Expire
+
+note right of UC_Pay
+  Chỉ thanh toán TOÀN BỘ khoản học phí.
+  Điều kiện: học phí tồn tại, chưa thanh toán,
+  số dư khả dụng >= số tiền học phí.
+end note
+@enduml

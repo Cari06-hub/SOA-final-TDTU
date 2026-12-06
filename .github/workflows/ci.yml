@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17", cache: maven }
+      - name: Payment Service - JUnit
+        run: mvn -B -f services/payment_service/pom.xml test
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: OTP Service - pytest
+        run: |
+          pip install -r services/otp_service/requirements-dev.txt
+          python -m pytest services/otp_service/tests
+      - name: PHP syntax check
+        run: for f in services/*/public/index.php services/*/lib/core.php; do php -l "$f"; done
+
+  integration-tests:
+    runs-on: ubuntu-latest
+    needs: unit-tests
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start stack (docker compose)
+        run: docker compose up -d --build --wait --wait-timeout 300
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Integration + concurrency tests
+        run: |
+          pip install -r tests/requirements.txt
+          python -m pytest tests/integration -v
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: E2E UI test (Playwright)
+        run: |
+          npm install --no-save playwright@1.48.2
+          npx playwright install --with-deps chromium
+          SCREENSHOT_DIR=e2e-screenshots node tests/e2e/ui-flow.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: e2e-screenshots, path: e2e-screenshots }
+      - name: Service logs
+        if: failure()
+        run: docker compose logs --no-color

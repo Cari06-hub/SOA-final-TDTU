@@ -1,0 +1,52 @@
+@startuml architecture
+!include _style.iuml
+title Microservices Architecture Diagram
+skinparam linetype polyline
+left to right direction
+
+actor "Người dùng" as U
+node "Trình duyệt\n(Web UI: HTML/CSS/JS)" as B
+
+rectangle "Docker Compose network" #FAFBFD {
+  component "API Gateway\n(Python :8000)\n----\n• định tuyến /api/v1/*\n• chặn /internal/*\n• X-Request-ID, log JSON\n• chống dò mật khẩu\n• phục vụ UI tĩnh" as GW
+
+  component "Auth Service\n(PHP 8.3 :8001)\n----\nđăng nhập, JWT\ntài khoản, số dư\ntrừ/hoàn tiền" as AUTH
+  component "Fee Service\n(PHP 8.3 :8002)\n----\nsinh viên, học phí\ngiữ chỗ / gạch nợ" as FEE
+  component "Payment Service\n(Java 17 :8004)\n----\nSaga orchestrator\ngiao dịch, lịch sử\njob hết hạn & đối soát" as PAY
+  component "OTP / Notification\n(Python FastAPI :8003)\n----\nsinh & xác thực OTP\ngửi email" as OTP
+
+  database "db_auth" as DA
+  database "db_fee" as DF
+  database "db_payment" as DP
+  database "db_otp" as DO
+}
+
+cloud "SMTP\n(Mailpit dev / Gmail)" as SMTP
+
+U --> B
+B --> GW : HTTPS/JSON\nBearer JWT
+GW --> AUTH : /api/v1/auth, /users
+GW --> FEE : /api/v1/students, /fees
+GW --> PAY : /api/v1/payments
+
+PAY --> AUTH : REST nội bộ\nGET account, POST debit/refund
+PAY --> FEE : REST nội bộ\nGET fee, POST hold/settle/release
+PAY --> OTP : REST nội bộ\nPOST otp, otp/verify,\nnotifications
+
+AUTH --> DA : SQL (PDO)
+FEE --> DF : SQL (PDO)
+PAY --> DP : JDBC (HikariCP)
+OTP --> DO : psycopg2 pool
+OTP --> SMTP : SMTP
+
+note bottom of PAY
+  Giao tiếp nội bộ: REST đồng bộ + header X-Internal-Key,
+  chuyển tiếp X-Request-ID để truy vết.
+  Mỗi service chỉ truy cập database của chính nó.
+end note
+note top of GW
+  Chỉ Gateway mở cổng ra ngoài (8000).
+  JWT do Auth phát hành, các service tự xác thực
+  bằng secret dùng chung (stateless).
+end note
+@enduml

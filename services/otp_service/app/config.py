@@ -1,0 +1,29 @@
+"""Cấu hình OTP/Notification Service — đọc từ biến môi trường (không hardcode bí mật)."""
+import os
+
+
+def _bool(name: str, default: bool) -> bool:
+    return os.getenv(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+
+
+DB_DSN = (
+    f"host={os.getenv('DB_HOST', 'localhost')} port={os.getenv('DB_PORT', '5432')} "
+    f"dbname={os.getenv('DB_NAME', 'db_otp')} user={os.getenv('DB_USER', 'postgres')} "
+    f"password={os.getenv('DB_PASSWORD', '123456')}"
+)
+INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "dev-only-internal-key")
+OTP_PEPPER = os.getenv("OTP_PEPPER", "dev-only-otp-pepper")
+
+OTP_LENGTH = 6
+OTP_TTL_SECONDS = min(int(os.getenv("OTP_TTL_SECONDS", "300")), 300)  # đề bài: tối đa 5 phút
+OTP_MAX_ATTEMPTS = int(os.getenv("OTP_MAX_ATTEMPTS", "5"))
+OTP_RESEND_COOLDOWN_SECONDS = int(os.getenv("OTP_RESEND_COOLDOWN_SECONDS", "60"))
+
+SMTP_HOST = os.getenv("SMTP_HOST", "localhost")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "1025"))
+SMTP_USER = os.getenv("SMTP_USER", "")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+SMTP_STARTTLS = _bool("SMTP_STARTTLS", False)
+SMTP_SSL = _bool("SMTP_SSL", False)
+SMTP_TIMEOUT = float(os.getenv("SMTP_TIMEOUT", "15"))
+MAIL_FROM = os.getenv("MAIL_FROM", "iBanking TDTU <no-reply@ibanking.local>")

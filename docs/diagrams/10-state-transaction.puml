@@ -1,0 +1,28 @@
+@startuml state-transaction
+!include _style.iuml
+title State Diagram - Vòng đời giao dịch & học phí
+
+state "Giao dịch (db_payment)" as G {
+  [*] --> PENDING_OTP : POST /payments\n(giữ chỗ học phí + gửi OTP)
+  PENDING_OTP --> PROCESSING : confirm\n(compare-and-set)
+  PROCESSING --> PENDING_OTP : OTP sai\n(còn lượt)
+  PROCESSING --> SUCCESS : trừ tiền + gạch nợ OK
+  PROCESSING --> FAILED : lỗi -> bù trừ\n/ OTP bị khóa
+  PROCESSING --> EXPIRED : OTP hết hạn
+  PENDING_OTP --> EXPIRED : quá 5 phút\n(job nền)
+  PENDING_OTP --> CANCELLED : người dùng hủy\n/ tạo giao dịch mới
+  PENDING_OTP --> FAILED : giữ chỗ thất bại\n/ gửi OTP lỗi
+  SUCCESS --> [*]
+  FAILED --> [*]
+  EXPIRED --> [*]
+  CANCELLED --> [*]
+}
+
+state "Học phí (db_fee)" as H {
+  [*] --> CHUA_THANH_TOAN
+  CHUA_THANH_TOAN --> DANG_XU_LY : hold(ma_gd)
+  DANG_XU_LY --> CHUA_THANH_TOAN : release(ma_gd)\n/ hết hạn giữ chỗ
+  DANG_XU_LY --> DA_THANH_TOAN : settle(ma_gd)
+  DA_THANH_TOAN --> [*]
+}
+@enduml

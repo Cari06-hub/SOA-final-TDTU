@@ -1,0 +1,138 @@
+@startuml class-domain
+!include _style.iuml
+title Class Diagram - Mô hình miền (Domain Model)
+hide empty members
+skinparam linetype ortho
+
+package "Auth Service" {
+  class TaiKhoan {
+    - id : int
+    - username : String
+    - passwordHash : String
+    - hoTen : String
+    - sdt : String
+    - email : String
+    - soDuKhaDung : Decimal
+    - vaiTro : VaiTro
+    + dangNhap(password) : JWT
+    + tru(maGd, soTien) : BienDongSoDu
+    + hoan(maGd) : BienDongSoDu
+  }
+  class BienDongSoDu {
+    - maGd : String
+    - loai : LoaiBienDong
+    - soTien : Decimal
+    - soDuTruoc : Decimal
+    - soDuSau : Decimal
+    - ngayTao : DateTime
+  }
+  enum VaiTro {
+    USER
+    ADMIN
+  }
+  enum LoaiBienDong {
+    DEBIT
+    REFUND
+  }
+}
+
+package "Fee Service" {
+  class SinhVien {
+    - mssv : String
+    - hoTen : String
+    - khoa : String
+    + hocPhiCanThanhToan() : HocPhi
+  }
+  class HocPhi {
+    - maHp : String
+    - hocKy : String
+    - noiDung : String
+    - soTien : Decimal
+    - trangThai : TrangThaiHocPhi
+    - maGdGiuCho : String
+    - giuChoDen : DateTime
+    - maGdThanhToan : String
+    - hanNop : Date
+    + giuCho(maGd, ttl)
+    + gachNo(maGd)
+    + nhaGiuCho(maGd)
+  }
+  enum TrangThaiHocPhi {
+    CHUA_THANH_TOAN
+    DANG_XU_LY
+    DA_THANH_TOAN
+  }
+}
+
+package "Payment Service" {
+  class GiaoDich {
+    - maGd : String
+    - nguoiNopId : int
+    - maHp : String
+    - mssv : String
+    - soTien : Decimal
+    - trangThai : TrangThaiGiaoDich
+    - maLoi : String
+    - idempotencyKey : String
+    - soDuSau : Decimal
+    - otpHetHanLuc : DateTime
+    + khoiTao()
+    + xacNhan(otp)
+    + huy()
+  }
+  class SuKienGiaoDich {
+    - buoc : String
+    - ketQua : String
+    - chiTiet : String
+    - requestId : String
+  }
+  enum TrangThaiGiaoDich {
+    PENDING_OTP
+    PROCESSING
+    SUCCESS
+    FAILED
+    EXPIRED
+    CANCELLED
+  }
+}
+
+package "OTP / Notification Service" {
+  class MaOtp {
+    - maGd : String
+    - email : String
+    - otpHash : String
+    - trangThai : TrangThaiOtp
+    - soLanSai : int
+    - hetHanLuc : DateTime
+    + sinh() : String
+    + xacThuc(ma) : bool
+  }
+  class NhatKyEmail {
+    - loai : String
+    - nguoiNhan : String
+    - tieuDe : String
+    - trangThai : String
+  }
+  enum TrangThaiOtp {
+    ACTIVE
+    USED
+    EXPIRED
+    REVOKED
+    LOCKED
+  }
+}
+
+TaiKhoan "1" *-- "0..*" BienDongSoDu
+TaiKhoan --> VaiTro
+BienDongSoDu --> LoaiBienDong
+SinhVien "1" *-- "0..*" HocPhi
+HocPhi --> TrangThaiHocPhi
+GiaoDich "1" *-- "1..*" SuKienGiaoDich
+GiaoDich --> TrangThaiGiaoDich
+MaOtp --> TrangThaiOtp
+
+TaiKhoan "1" <.. "0..*" GiaoDich : người nộp
+HocPhi "1" <.. "0..*" GiaoDich : thanh toán
+GiaoDich "1" <.. "1..*" MaOtp : xác thực
+GiaoDich "1" <.. "0..2" BienDongSoDu : trừ / hoàn
+@enduml

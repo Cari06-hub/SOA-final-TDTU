@@ -1,17 +1,18 @@
-# Build and Release Folders
-bin-debug/
-bin-release/
-[Oo]bj/
-[Bb]in/
-
-# Other files and folders
-.settings/
-
-# Executables
-*.swf
-*.air
-*.ipa
-# Python cache
+# Build output
+**/target/
+*.class
 __pycache__/
 *.py[cod]
-*$py.class
+node_modules/
+
+# Local runtime
+.run/
+.env
+*.log
+
+# IDE / OS
+.idea/
+.vscode/
+.settings/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,530 @@
+openapi: 3.0.3
+info:
+  title: iBanking TDTU - Phân hệ thanh toán học phí
+  version: 2.0.0
+  description: |
+    REST API của hệ thống microservices thanh toán học phí. Mọi request public đi qua **API Gateway** (`http://localhost:8000`).
+
+    * **Auth Service** (PHP, :8001) – đăng nhập, tài khoản, số dư
+    * **Fee Service** (PHP, :8002) – sinh viên, học phí
+    * **Payment Service** (Java, :8004) – giao dịch, điều phối Saga
+    * **OTP/Notification Service** (Python, :8003) – OTP & email (chỉ có API nội bộ)
+
+    **Định dạng response**
+    * Thành công: `{"status":"success","message":"...","data":{...}}`
+    * Lỗi: `{"status":"error","error":{"code":"MA_LOI","message":"...","details":{...}},"request_id":"..."}`
+
+    Mọi response có header `X-Request-ID` để truy vết log xuyên suốt các service.
+    Endpoint `/internal/*` chỉ dành cho service gọi nhau (header `X-Internal-Key`), Gateway chặn từ bên ngoài.
+servers:
+  - url: http://localhost:8000
+    description: API Gateway
+tags:
+  - name: Auth
+  - name: Users
+  - name: Students & Fees
+  - name: Payments
+  - name: Internal - Auth
+  - name: Internal - Fee
+  - name: Internal - OTP
+  - name: System
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Đăng nhập bằng username/password, nhận JWT
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+            example: { username: tuananh, password: "123456" }
+      responses:
+        '200':
+          description: Đăng nhập thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data: { $ref: '#/components/schemas/LoginResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { description: Đăng nhập quá nhiều lần (rate limit tại Gateway) }
+
+  /api/v1/users/me:
+    get:
+      tags: [Users]
+      summary: Thông tin người đang đăng nhập (họ tên, SĐT, email, số dư)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties: { data: { $ref: '#/components/schemas/User' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/users/me/balance-history:
+    get:
+      tags: [Users]
+      summary: Biến động số dư (sổ cái DEBIT/REFUND)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties: { data: { type: array, items: { $ref: '#/components/schemas/LedgerEntry' } } }
+
+  /api/v1/users:
+    get:
+      tags: [Users]
+      summary: "[ADMIN] Danh sách tài khoản"
+      responses:
+        '200': { description: OK }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Users]
+      summary: "[ADMIN] Tạo tài khoản"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateUserRequest' }
+      responses:
+        '201': { description: Đã tạo }
+        '409': { description: USER_EXISTS – trùng username/email }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/v1/users/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Users]
+      summary: "[ADMIN] Chi tiết tài khoản"
+      responses:
+        '200': { description: OK }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Users]
+      summary: "[ADMIN] Cập nhật tài khoản (họ tên, email, số dư, ...)"
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateUserRequest' }
+      responses:
+        '200': { description: Đã cập nhật }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      tags: [Users]
+      summary: "[ADMIN] Xóa tài khoản chưa phát sinh giao dịch"
+      responses:
+        '200': { description: Đã xóa }
+        '409': { description: USER_HAS_TRANSACTIONS }
+
+  /api/v1/students/{mssv}:
+    get:
+      tags: [Students & Fees]
+      summary: Tra cứu sinh viên và khoản học phí cần thanh toán theo MSSV
+      parameters:
+        - { name: mssv, in: path, required: true, schema: { type: string, pattern: '^[0-9A-Z]{8,10}$' }, example: '52400001' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties: { data: { $ref: '#/components/schemas/StudentLookup' } }
+        '400': { description: INVALID_MSSV }
+        '404': { description: STUDENT_NOT_FOUND }
+
+  /api/v1/students:
+    get:
+      tags: [Students & Fees]
+      summary: "[ADMIN] Danh sách sinh viên"
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Students & Fees]
+      summary: "[ADMIN] Thêm sinh viên"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mssv, ho_ten]
+              properties: { mssv: { type: string }, ho_ten: { type: string }, khoa: { type: string } }
+      responses:
+        '201': { description: Đã thêm }
+        '409': { description: STUDENT_EXISTS }
+
+  /api/v1/fees:
+    get:
+      tags: [Students & Fees]
+      summary: "[ADMIN] Danh sách học phí"
+      parameters:
+        - { name: mssv, in: query, schema: { type: string } }
+        - { name: trang_thai, in: query, schema: { $ref: '#/components/schemas/FeeStatus' } }
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Students & Fees]
+      summary: "[ADMIN] Tạo khoản học phí"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mssv, hoc_ky, so_tien]
+              properties:
+                mssv: { type: string }
+                hoc_ky: { type: string, example: HK2-2026-2027 }
+                so_tien: { type: number, minimum: 1 }
+                noi_dung: { type: string }
+                han_nop: { type: string, format: date }
+      responses:
+        '201': { description: Đã tạo }
+        '409': { description: FEE_EXISTS }
+        '422': { description: VALIDATION_ERROR / STUDENT_NOT_FOUND }
+
+  /api/v1/fees/{ma_hp}:
+    parameters:
+      - { name: ma_hp, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Students & Fees]
+      summary: Chi tiết khoản học phí
+      responses:
+        '200': { description: OK }
+        '404': { description: FEE_NOT_FOUND }
+    patch:
+      tags: [Students & Fees]
+      summary: "[ADMIN] Sửa học phí (chỉ khi CHUA_THANH_TOAN)"
+      responses:
+        '200': { description: OK }
+        '409': { description: FEE_NOT_EDITABLE }
+    delete:
+      tags: [Students & Fees]
+      summary: "[ADMIN] Xóa học phí (chỉ khi CHUA_THANH_TOAN)"
+      responses:
+        '200': { description: OK }
+        '409': { description: FEE_NOT_DELETABLE }
+
+  /api/v1/payments:
+    post:
+      tags: [Payments]
+      summary: Khởi tạo giao dịch thanh toán học phí và gửi OTP qua email
+      description: |
+        Kiểm tra học phí tồn tại & chưa thanh toán, số dư đủ; giữ chỗ khoản học phí (chỉ 1 giao dịch giữ được);
+        sinh OTP gắn với giao dịch và gửi tới email người nộp.
+        Header `Idempotency-Key` (tùy chọn) đảm bảo gửi lại request không tạo giao dịch trùng.
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, schema: { type: string, minLength: 8, maxLength: 64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ma_hp]
+              properties: { ma_hp: { type: string, example: HP-52400001-HK1-2627 } }
+      responses:
+        '201':
+          description: Đã tạo giao dịch PENDING_OTP
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties: { data: { $ref: '#/components/schemas/Transaction' } }
+        '200': { description: Idempotent replay – trả về giao dịch đã tạo với cùng Idempotency-Key }
+        '404': { description: FEE_NOT_FOUND }
+        '409': { description: FEE_ALREADY_PAID | FEE_LOCKED (đang được giao dịch khác thanh toán) }
+        '422': { description: INSUFFICIENT_BALANCE | VALIDATION_ERROR }
+        '502': { description: EMAIL_SEND_FAILED | *_UNAVAILABLE }
+    get:
+      tags: [Payments]
+      summary: Lịch sử giao dịch của người đang đăng nhập (ADMIN xem tất cả, lọc user_id)
+      parameters:
+        - { name: trang_thai, in: query, schema: { $ref: '#/components/schemas/TransactionStatus' } }
+        - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+        - { name: user_id, in: query, schema: { type: integer }, description: Chỉ ADMIN }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties: { data: { type: array, items: { $ref: '#/components/schemas/Transaction' } } }
+
+  /api/v1/payments/{ma_gd}:
+    get:
+      tags: [Payments]
+      summary: Chi tiết giao dịch kèm nhật ký các bước Saga
+      parameters: [ { $ref: '#/components/parameters/MaGd' } ]
+      responses:
+        '200': { description: OK }
+        '404': { description: TRANSACTION_NOT_FOUND (kể cả giao dịch của người khác) }
+
+  /api/v1/payments/{ma_gd}/confirm:
+    post:
+      tags: [Payments]
+      summary: Xác nhận OTP và thực hiện thanh toán
+      description: |
+        OTP hợp lệ → trừ tiền (khóa dòng tài khoản) → gạch nợ học phí → lưu SUCCESS → gửi email xác nhận.
+        Lỗi ở bước nào thì bù trừ (hoàn tiền, mở lại học phí) → FAILED. Gọi lại khi đã SUCCESS trả kết quả cũ (idempotent).
+      parameters: [ { $ref: '#/components/parameters/MaGd' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [otp]
+              properties: { otp: { type: string, pattern: '^\d{6}$' } }
+      responses:
+        '200': { description: Thanh toán thành công (hoặc đã hoàn tất trước đó) }
+        '400': { description: OTP_INVALID (details.remaining_attempts) }
+        '409': { description: TRANSACTION_IN_PROGRESS | TRANSACTION_CLOSED | FEE_HOLD_LOST | OTP_ALREADY_USED }
+        '410': { description: OTP_EXPIRED }
+        '422': { description: INSUFFICIENT_BALANCE }
+        '423': { description: OTP_LOCKED – sai quá số lần, giao dịch bị hủy }
+        '502': { description: TRANSACTION_PENDING_RECONCILIATION – sẽ được đối soát tự động }
+
+  /api/v1/payments/{ma_gd}/otp/resend:
+    post:
+      tags: [Payments]
+      summary: Gửi lại OTP (OTP cũ bị thu hồi, chờ tối thiểu 60 giây)
+      parameters: [ { $ref: '#/components/parameters/MaGd' } ]
+      responses:
+        '200': { description: Đã gửi lại }
+        '409': { description: TRANSACTION_NOT_PENDING }
+        '429': { description: OTP_RESEND_TOO_SOON (details.retry_after_seconds) }
+
+  /api/v1/payments/{ma_gd}/cancel:
+    post:
+      tags: [Payments]
+      summary: Hủy giao dịch đang chờ OTP (mở lại khoản học phí)
+      parameters: [ { $ref: '#/components/parameters/MaGd' } ]
+      responses:
+        '200': { description: Đã hủy }
+        '409': { description: TRANSACTION_NOT_PENDING }
+
+  /health:
+    get:
+      tags: [System]
+      summary: Tình trạng Gateway và các service
+      security: []
+      responses:
+        '200': { description: Tất cả UP }
+        '503': { description: Có service DOWN }
+
+  /internal/accounts/{id}/debit:
+    post:
+      tags: [Internal - Auth]
+      summary: Trừ tiền (SELECT FOR UPDATE + UPDATE có điều kiện, idempotent theo ma_gd)
+      security: [ { internalKey: [] } ]
+      parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [ma_gd, amount], properties: { ma_gd: { type: string }, amount: { type: string, example: "12500000.00" } } }
+      responses:
+        '200': { description: "data: {so_du_sau, idempotent_replay}" }
+        '422': { description: INSUFFICIENT_BALANCE }
+  /internal/accounts/{id}/refund:
+    post:
+      tags: [Internal - Auth]
+      summary: Hoàn tiền bù trừ Saga (idempotent, không có DEBIT thì không làm gì)
+      security: [ { internalKey: [] } ]
+      parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ]
+      responses: { '200': { description: OK } }
+  /internal/fees/{ma_hp}/hold:
+    post:
+      tags: [Internal - Fee]
+      summary: Giữ chỗ học phí cho 1 giao dịch (UPDATE nguyên tử, có thời hạn)
+      security: [ { internalKey: [] } ]
+      parameters: [ { name: ma_hp, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200': { description: Đã giữ chỗ }
+        '409': { description: FEE_LOCKED | FEE_ALREADY_PAID }
+  /internal/fees/{ma_hp}/settle:
+    post:
+      tags: [Internal - Fee]
+      summary: Gạch nợ (chỉ giao dịch đang giữ chỗ)
+      security: [ { internalKey: [] } ]
+      parameters: [ { name: ma_hp, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200': { description: Đã gạch nợ }
+        '409': { description: FEE_HOLD_LOST | FEE_ALREADY_PAID }
+  /internal/fees/{ma_hp}/release:
+    post:
+      tags: [Internal - Fee]
+      summary: Nhả giữ chỗ
+      security: [ { internalKey: [] } ]
+      parameters: [ { name: ma_hp, in: path, required: true, schema: { type: string } } ]
+      responses: { '200': { description: OK } }
+  /internal/otp:
+    post:
+      tags: [Internal - OTP]
+      summary: Sinh OTP 6 số (CSPRNG, băm HMAC-SHA256), hạn 5 phút, gửi email
+      security: [ { internalKey: [] } ]
+      responses:
+        '201': { description: Đã gửi }
+        '429': { description: OTP_RESEND_TOO_SOON }
+        '502': { description: EMAIL_SEND_FAILED }
+  /internal/otp/verify:
+    post:
+      tags: [Internal - OTP]
+      summary: Xác thực OTP (1 lần, còn hạn, tối đa 5 lần sai)
+      security: [ { internalKey: [] } ]
+      responses:
+        '200': { description: Hợp lệ }
+        '400': { description: OTP_INVALID }
+        '409': { description: OTP_ALREADY_USED }
+        '410': { description: OTP_EXPIRED }
+        '423': { description: OTP_LOCKED }
+  /internal/notifications/payment-success:
+    post:
+      tags: [Internal - OTP]
+      summary: Gửi email xác nhận thanh toán thành công
+      security: [ { internalKey: [] } ]
+      responses: { '200': { description: Đã gửi } }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    internalKey: { type: apiKey, in: header, name: X-Internal-Key }
+  parameters:
+    MaGd: { name: ma_gd, in: path, required: true, schema: { type: string }, example: GD261207003638-9WBFNK }
+  responses:
+    Unauthorized:
+      description: UNAUTHORIZED / TOKEN_INVALID / INVALID_CREDENTIALS
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: FORBIDDEN
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Không tìm thấy
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    ValidationError:
+      description: VALIDATION_ERROR (details chứa lỗi từng trường)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Success:
+      type: object
+      properties:
+        status: { type: string, example: success }
+        message: { type: string }
+        data: {}
+    Error:
+      type: object
+      properties:
+        status: { type: string, example: error }
+        error:
+          type: object
+          properties:
+            code: { type: string, example: INSUFFICIENT_BALANCE }
+            message: { type: string, example: Số dư khả dụng không đủ }
+            details: { type: object }
+        request_id: { type: string }
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties: { username: { type: string }, password: { type: string, format: password } }
+    LoginResponse:
+      type: object
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, example: Bearer }
+        expires_in: { type: integer, example: 7200 }
+        user: { $ref: '#/components/schemas/User' }
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        ho_ten: { type: string }
+        sdt: { type: string }
+        email: { type: string }
+        so_du_kha_dung: { type: number }
+        vai_tro: { type: string, enum: [USER, ADMIN] }
+    CreateUserRequest:
+      type: object
+      required: [username, password, ho_ten, sdt, email]
+      properties:
+        username: { type: string }
+        password: { type: string }
+        ho_ten: { type: string }
+        sdt: { type: string, pattern: '^0[0-9]{9,10}$' }
+        email: { type: string, format: email }
+        so_du_kha_dung: { type: number, minimum: 0 }
+        vai_tro: { type: string, enum: [USER, ADMIN] }
+    LedgerEntry:
+      type: object
+      properties:
+        ma_gd: { type: string }
+        loai: { type: string, enum: [DEBIT, REFUND] }
+        so_tien: { type: number }
+        so_du_truoc: { type: number }
+        so_du_sau: { type: number }
+        ngay_tao: { type: string }
+    FeeStatus: { type: string, enum: [CHUA_THANH_TOAN, DANG_XU_LY, DA_THANH_TOAN] }
+    Fee:
+      type: object
+      properties:
+        ma_hp: { type: string }
+        mssv: { type: string }
+        ho_ten_sv: { type: string }
+        hoc_ky: { type: string }
+        noi_dung: { type: string }
+        so_tien: { type: number }
+        trang_thai: { $ref: '#/components/schemas/FeeStatus' }
+        han_nop: { type: string, format: date }
+    StudentLookup:
+      type: object
+      properties:
+        mssv: { type: string }
+        ho_ten: { type: string }
+        khoa: { type: string }
+        hoc_phi_can_thanh_toan: { allOf: [ { $ref: '#/components/schemas/Fee' } ], nullable: true }
+        tong_no: { type: number }
+        danh_sach_hoc_phi: { type: array, items: { $ref: '#/components/schemas/Fee' } }
+    TransactionStatus: { type: string, enum: [PENDING_OTP, PROCESSING, SUCCESS, FAILED, EXPIRED, CANCELLED] }
+    Transaction:
+      type: object
+      properties:
+        ma_gd: { type: string }
+        trang_thai: { $ref: '#/components/schemas/TransactionStatus' }
+        so_tien: { type: number }
+        ma_hp: { type: string }
+        mssv: { type: string }
+        ho_ten_sv: { type: string }
+        hoc_ky: { type: string }
+        nguoi_nop:
+          type: object
+          properties: { id: { type: integer }, ho_ten: { type: string }, email: { type: string }, sdt: { type: string } }
+        ma_loi: { type: string, nullable: true }
+        ly_do: { type: string, nullable: true }
+        so_du_sau: { type: number, nullable: true }
+        otp_het_han_luc: { type: string, format: date-time }
+        email_xac_nhan_da_gui: { type: boolean }
+        ngay_tao: { type: string, format: date-time }
+        ngay_hoan_tat: { type: string, format: date-time, nullable: true }
+        su_kien:
+          type: array
+          items:
+            type: object
+            properties: { buoc: { type: string }, ket_qua: { type: string }, chi_tiet: { type: string }, request_id: { type: string }, thoi_gian: { type: string } }

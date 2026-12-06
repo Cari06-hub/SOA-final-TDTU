@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kết quả giao dịch · iBanking TDTU</title>
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<main class="page">
+  <ol class="steps" aria-label="Các bước thanh toán">
+    <li class="done">Nhập thông tin</li>
+    <li class="done">Xác thực OTP</li>
+    <li class="current" aria-current="step">Kết quả</li>
+  </ol>
+
+  <div id="alert" class="alert hidden" role="status"></div>
+
+  <div class="result-grid">
+    <div class="receipt" id="receipt">
+      <div class="receipt-head"><b>Biên lai thanh toán học phí</b><small id="status"></small></div>
+      <div class="receipt-total">
+        <small>Số tiền</small>
+        <strong id="amount">—</strong>
+        <span class="after" id="after"></span>
+      </div>
+      <div class="perforation" aria-hidden="true"></div>
+      <div class="receipt-row"><span>Mã giao dịch</span><span id="gd">—</span></div>
+      <div class="receipt-row"><span>Thời gian</span><span id="time">—</span></div>
+      <div class="receipt-row"><span>Sinh viên</span><span id="student">—</span></div>
+      <div class="receipt-row"><span>MSSV</span><span id="mssv">—</span></div>
+      <div class="receipt-row"><span>Học kỳ</span><span id="term">—</span></div>
+      <div class="receipt-row"><span>Mã học phí</span><span id="fee">—</span></div>
+      <div class="receipt-row"><span>Người nộp</span><span id="payer">—</span></div>
+      <div class="receipt-row"><span>Email xác nhận</span><span id="mail">—</span></div>
+      <div class="seal" id="stamp"></div>
+      <div class="perforation" aria-hidden="true"></div>
+      <div style="display:grid;gap:8px">
+        <a class="btn btn-primary btn-block" href="payment.html">Thanh toán học phí khác</a>
+        <a class="btn btn-ghost btn-block" href="history.html">Xem lịch sử giao dịch</a>
+      </div>
+    </div>
+
+    <section class="panel section">
+      <div class="section-title"><h2>Các bước xử lý</h2><span>Nhật ký giao dịch (Saga)</span></div>
+      <ol class="timeline" id="timeline"></ol>
+    </section>
+  </div>
+</main>
+
+<script src="assets/app.js"></script>
+<script>
+  App.requireLogin();
+  const $ = (id) => document.getElementById(id);
+  const gd = new URLSearchParams(location.search).get("gd");
+  const STEP = {
+    CREATED: "Khởi tạo giao dịch", FEE_HOLD: "Giữ chỗ học phí", OTP_SENT: "Gửi OTP qua email", OTP_RESENT: "Gửi lại OTP",
+    OTP_VERIFIED: "Xác thực OTP", DEBIT: "Trừ tiền tài khoản", FEE_SETTLED: "Gạch nợ học phí", COMPLETED: "Hoàn tất",
+    EMAIL_CONFIRMATION: "Email xác nhận", COMPENSATE_REFUND: "Bù trừ: hoàn tiền", COMPENSATE_RELEASE: "Bù trừ: mở lại học phí",
+    COMPENSATE: "Bù trừ", RECONCILE: "Đối soát tự động", CANCELLED: "Hủy giao dịch", EXPIRED: "Hết hạn", FAILED: "Thất bại", SEED: "Dữ liệu mẫu",
+  };
+  let polls = 0;
+
+  async function load() {
+    let data;
+    try { ({ data } = await App.api(`/api/v1/payments/${encodeURIComponent(gd)}`)); }
+    catch (e) { const a = $("alert"); a.className = "alert bad"; a.textContent = e.message; return; }
+
+    const ok = data.trang_thai === "SUCCESS";
+    $("status").innerHTML = App.badge(App.TX_STATUS, data.trang_thai);
+    $("stamp").innerHTML = ok
+      ? `<div class="stamp">ĐÃ THANH TOÁN<small>${App.dateTime(data.ngay_hoan_tat)}</small></div>`
+      : ["FAILED", "EXPIRED", "CANCELLED"].includes(data.trang_thai) ? `<div class="stamp bad">${App.esc(App.TX_STATUS[data.trang_thai][0]).toUpperCase()}</div>` : "";
+    $("amount").textContent = App.vnd(data.so_tien);
+    $("after").textContent = ok && data.so_du_sau != null ? `Số dư còn lại: ${App.vnd(data.so_du_sau)}` : "";
+    $("gd").textContent = data.ma_gd;
+    $("time").textContent = App.dateTime(data.ngay_hoan_tat || data.ngay_tao);
+    $("student").textContent = data.ho_ten_sv;
+    $("mssv").textContent = data.mssv;
+    $("term").textContent = data.hoc_ky;
+    $("fee").textContent = data.ma_hp;
+    $("payer").textContent = data.nguoi_nop.ho_ten;
+    $("mail").textContent = ok ? (data.email_xac_nhan_da_gui ? `Đã gửi tới ${data.nguoi_nop.email}` : "Đang gửi…") : "—";
+
+    const a = $("alert");
+    if (ok) { a.className = "alert ok"; a.textContent = "Thanh toán thành công. Học phí đã được gạch nợ và biên lai đã gửi về email của bạn."; }
+    else if (data.trang_thai === "PENDING_OTP") { a.className = "alert info"; a.innerHTML = `Giao dịch đang chờ xác thực OTP. <a href="otp.html?gd=${encodeURIComponent(gd)}">Nhập OTP</a>`; }
+    else if (data.trang_thai === "PROCESSING") { a.className = "alert info"; a.textContent = "Giao dịch đang được xử lý. Trang sẽ tự cập nhật."; }
+    else { a.className = "alert bad"; a.textContent = `Giao dịch không thành công${data.ly_do ? ": " + data.ly_do : ""}. Số tiền đã trừ (nếu có) đã được hoàn lại.`; }
+
+    $("timeline").innerHTML = (data.su_kien || []).map((e) => `
+      <li class="${e.ket_qua}">
+        <div><div class="step">${App.esc(STEP[e.buoc] || e.buoc)}</div>${e.chi_tiet ? `<div class="detail">${App.esc(e.chi_tiet)}</div>` : ""}</div>
+        <time>${App.dateTime(e.thoi_gian).split(" ")[0]}</time>
+      </li>`).join("");
+
+    // Email xác nhận gửi bất đồng bộ / giao dịch đang xử lý -> cập nhật lại sau ít giây
+    if ((data.trang_thai === "PROCESSING" || (ok && !data.email_xac_nhan_da_gui)) && polls++ < 10) setTimeout(load, 2000);
+    if (ok && polls === 0) App.refreshMe();
+  }
+  load();
+  App.refreshMe();
+</script>
+</body>
+</html>

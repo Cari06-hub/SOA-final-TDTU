@@ -1,0 +1,92 @@
+# Khởi chạy toàn bộ hệ thống:  docker compose up --build
+# Ứng dụng: http://localhost:8000   ·   Hộp thư (OTP/biên lai): http://localhost:8025
+name: ibanking-tuition
+
+x-common-env: &common-env
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_USER: ${DB_USER:-postgres}
+  DB_PASSWORD: ${DB_PASSWORD:-123456}
+  JWT_SECRET: ${JWT_SECRET:-dev-only-change-me-jwt-secret}
+  INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-only-internal-key}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-123456}
+      TZ: UTC
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+    ports: ["5433:5432"]   # 5433 để không đụng PostgreSQL cài sẵn trên máy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d db_payment"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.20
+    ports: ["8025:8025"]
+
+  auth-service:
+    build: ./services/auth_service
+    environment:
+      <<: *common-env
+      DB_NAME: db_auth
+    depends_on: { postgres: { condition: service_healthy } }
+
+  fee-service:
+    build: ./services/fee_service
+    environment:
+      <<: *common-env
+      DB_NAME: db_fee
+    depends_on: { postgres: { condition: service_healthy } }
+
+  otp-service:
+    build: ./services/otp_service
+    environment:
+      <<: *common-env
+      DB_NAME: db_otp
+      OTP_PEPPER: ${OTP_PEPPER:-dev-only-otp-pepper}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      MAIL_FROM: ${MAIL_FROM:-iBanking TDTU <no-reply@ibanking.local>}
+    depends_on:
+      postgres: { condition: service_healthy }
+      mailpit: { condition: service_started }
+
+  payment-service:
+    build: ./services/payment_service
+    environment:
+      <<: *common-env
+      DB_NAME: db_payment
+      AUTH_SERVICE_URL: http://auth-service:8001
+      FEE_SERVICE_URL: http://fee-service:8002
+      OTP_SERVICE_URL: http://otp-service:8003
+    depends_on:
+      postgres: { condition: service_healthy }
+      auth-service: { condition: service_healthy }
+      fee-service: { condition: service_healthy }
+      otp-service: { condition: service_healthy }
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    environment:
+      AUTH_SERVICE_URL: http://auth-service:8001
+      FEE_SERVICE_URL: http://fee-service:8002
+      OTP_SERVICE_URL: http://otp-service:8003
+      PAYMENT_SERVICE_URL: http://payment-service:8004
+    ports: ["8000:8000"]
+    depends_on:
+      payment-service: { condition: service_healthy }
+
+volumes:
+  pgdata:

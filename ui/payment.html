@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Thanh toán học phí · iBanking TDTU</title>
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Thanh toán học phí</h1>
+      <p>Nhập MSSV để tra cứu khoản học phí cần đóng. Hệ thống chỉ nhận thanh toán toàn bộ khoản học phí.</p>
+    </div>
+  </div>
+
+  <ol class="steps" aria-label="Các bước thanh toán">
+    <li class="current" aria-current="step">Nhập thông tin</li>
+    <li>Xác thực OTP</li>
+    <li>Kết quả</li>
+  </ol>
+
+  <div class="pay-layout">
+    <form class="panel" id="payForm" novalidate>
+      <section class="section" aria-labelledby="payer-title">
+        <div class="section-title"><h2 id="payer-title">Người nộp tiền</h2><span class="lock">Lấy từ tài khoản đang đăng nhập</span></div>
+        <div class="grid-2">
+          <div class="field" style="grid-column: 1 / -1">
+            <label for="payerName">Họ và tên</label>
+            <input class="input" id="payerName" readonly>
+          </div>
+          <div class="field">
+            <label for="payerPhone">Số điện thoại</label>
+            <input class="input" id="payerPhone" readonly>
+          </div>
+          <div class="field">
+            <label for="payerEmail">Email nhận OTP</label>
+            <input class="input" id="payerEmail" readonly>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="fee-title">
+        <div class="section-title"><h2 id="fee-title">Thông tin học phí</h2></div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="mssv">Mã số sinh viên (MSSV)</label>
+            <input class="input big" id="mssv" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="VD: 52400001" aria-describedby="mssvHint">
+            <div class="hint" id="mssvHint" aria-live="polite">Nhập MSSV gồm 8 ký tự.</div>
+          </div>
+          <div class="field">
+            <label for="studentName">Họ tên sinh viên</label>
+            <input class="input" id="studentName" readonly placeholder="Tự động điền sau khi tra cứu">
+          </div>
+        </div>
+        <div id="studentBox" class="hidden">
+          <ul class="fee-list" id="feeList"></ul>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="pay-title">
+        <div class="section-title"><h2 id="pay-title">Thông tin thanh toán</h2></div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="balance">Số dư khả dụng</label>
+            <input class="input num" id="balance" readonly>
+          </div>
+          <div class="field">
+            <label for="amount">Số tiền cần thanh toán</label>
+            <input class="input num" id="amount" readonly placeholder="—">
+          </div>
+        </div>
+        <div style="margin-top:18px">
+          <label class="terms"><input type="checkbox" id="agree"> <span>Tôi đã đọc và đồng ý với thỏa thuận và điều khoản thanh toán học phí của iBanking.</span></label>
+          <details class="terms-text">
+            <summary>Xem thỏa thuận và điều khoản</summary>
+            <ol>
+              <li>Giao dịch thanh toán toàn bộ khoản học phí, không hỗ trợ thanh toán một phần.</li>
+              <li>Số tiền được trừ trực tiếp từ số dư khả dụng sau khi bạn nhập đúng mã OTP.</li>
+              <li>Mã OTP gửi tới email đăng ký, có hiệu lực 5 phút và chỉ dùng một lần. Không chia sẻ OTP cho bất kỳ ai.</li>
+              <li>Giao dịch thành công không thể hủy. Biên lai được gửi về email của người nộp tiền.</li>
+              <li>Nếu có lỗi trong quá trình xử lý, số tiền đã trừ (nếu có) được hoàn lại tự động.</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+    </form>
+
+    <aside class="receipt-wrap">
+      <div class="receipt" aria-labelledby="sum-title">
+        <div class="receipt-head"><b id="sum-title">Tóm tắt giao dịch</b><small id="sumTerm">—</small></div>
+        <div class="receipt-row"><span>Sinh viên</span><span id="sumStudent">—</span></div>
+        <div class="receipt-row"><span>MSSV</span><span id="sumMssv">—</span></div>
+        <div class="receipt-row"><span>Mã học phí</span><span id="sumFee">—</span></div>
+        <div class="perforation" aria-hidden="true"></div>
+        <div class="receipt-total">
+          <small>Số tiền thanh toán</small>
+          <strong id="sumAmount">0 ₫</strong>
+          <span class="after" id="sumAfter"></span>
+        </div>
+        <ul class="checklist" id="checklist" aria-live="polite">
+          <li data-check="fee">Có khoản học phí cần thanh toán</li>
+          <li data-check="balance">Số dư đủ để thanh toán</li>
+          <li data-check="terms">Đồng ý điều khoản</li>
+        </ul>
+        <button class="btn btn-primary btn-block" id="submit" type="submit" form="payForm" disabled>Xác nhận giao dịch</button>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<script src="assets/app.js"></script>
+<script>
+  App.requireLogin();
+  const $ = (id) => document.getElementById(id);
+  const state = { me: App.session.user, student: null, fee: null, idemKey: App.uuid(), lookupSeq: 0 };
+
+  function fillPayer(me) {
+    state.me = me;
+    $("payerName").value = me.ho_ten;
+    $("payerPhone").value = me.sdt;
+    $("payerEmail").value = me.email;
+    $("balance").value = App.vnd(me.so_du_kha_dung);
+    evaluate();
+  }
+  if (state.me) fillPayer(state.me);
+  document.addEventListener("me", (e) => fillPayer(e.detail));
+
+  function setCheck(name, ok, label) {
+    const li = document.querySelector(`[data-check="${name}"]`);
+    li.className = ok === null ? "" : ok ? "ok" : "bad";
+    if (label) li.textContent = label;
+  }
+
+  /** Nút "Xác nhận giao dịch" chỉ bật khi: có học phí chưa thanh toán, số dư >= học phí, đã đồng ý điều khoản. */
+  function evaluate() {
+    const fee = state.fee, me = state.me;
+    const payable = !!fee && fee.trang_thai === "CHUA_THANH_TOAN";
+    const enough = payable && me && Number(me.so_du_kha_dung) >= Number(fee.so_tien);
+    const agreed = $("agree").checked;
+
+    if (!state.student) setCheck("fee", null, "Có khoản học phí cần thanh toán");
+    else if (!fee) setCheck("fee", false, "Sinh viên không còn khoản học phí nào cần đóng");
+    else if (fee.trang_thai === "DANG_XU_LY") setCheck("fee", false, "Học phí đang được một giao dịch khác thanh toán");
+    else setCheck("fee", true, "Có khoản học phí cần thanh toán");
+
+    if (!payable) setCheck("balance", null, "Số dư đủ để thanh toán");
+    else setCheck("balance", enough, enough ? "Số dư đủ để thanh toán" : `Số dư thiếu ${App.vnd(fee.so_tien - me.so_du_kha_dung)}`);
+    setCheck("terms", agreed ? true : null);
+
+    $("sumAmount").textContent = App.vnd(payable ? fee.so_tien : 0);
+    $("sumAfter").textContent = payable && me ? `Số dư sau giao dịch: ${App.vnd(me.so_du_kha_dung - fee.so_tien)}` : "";
+    $("submit").disabled = !(payable && enough && agreed);
+  }
+
+  function renderStudent(sv) {
+    state.student = sv;
+    state.fee = sv ? sv.hoc_phi_can_thanh_toan : null;
+    $("studentName").value = sv ? sv.ho_ten : "";
+    $("studentBox").classList.toggle("hidden", !sv);
+    $("amount").value = state.fee ? App.vnd(state.fee.so_tien) : "";
+    $("sumStudent").textContent = sv ? sv.ho_ten : "—";
+    $("sumMssv").textContent = sv ? sv.mssv : "—";
+    $("sumFee").textContent = state.fee ? state.fee.ma_hp : "—";
+    $("sumTerm").textContent = state.fee ? state.fee.hoc_ky : "—";
+    if (sv) {
+      $("feeList").innerHTML = sv.danh_sach_hoc_phi.length ? sv.danh_sach_hoc_phi.map((f) => `
+        <li class="fee-item ${state.fee && f.ma_hp === state.fee.ma_hp ? "selected" : ""}">
+          <span>${App.esc(f.noi_dung)}</span><span class="amount">${App.vnd(f.so_tien)}</span>
+          <span class="muted" style="font-size:13px">${App.esc(f.ma_hp)}${f.han_nop ? " · hạn " + new Date(f.han_nop).toLocaleDateString("vi-VN") : ""}</span>
+          <span style="text-align:right">${App.badge(App.FEE_STATUS, f.trang_thai)}</span>
+        </li>`).join("") : `<li class="empty">Sinh viên chưa có khoản học phí nào.</li>`;
+    }
+    evaluate();
+  }
+
+  function hint(text, tone = "") { const h = $("mssvHint"); h.textContent = text; h.className = `hint ${tone}`; }
+
+  let timer;
+  $("mssv").addEventListener("input", (e) => {
+    const v = e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "");
+    e.target.value = v;
+    clearTimeout(timer);
+    renderStudent(null);
+    e.target.removeAttribute("aria-invalid");
+    if (v.length < 8) return hint(v ? `Còn thiếu ${8 - v.length} ký tự.` : "Nhập MSSV gồm 8 ký tự.");
+    hint("Đang tra cứu…");
+    timer = setTimeout(() => lookup(v), 350);
+  });
+
+  async function lookup(mssv) {
+    const seq = ++state.lookupSeq;
+    try {
+      const { data } = await App.api(`/api/v1/students/${encodeURIComponent(mssv)}`);
+      if (seq !== state.lookupSeq) return; // bỏ kết quả của lần gõ cũ
+      renderStudent(data);
+      if (!data.hoc_phi_can_thanh_toan) hint("Sinh viên đã hoàn thành học phí.", "ok");
+      else if (data.hoc_phi_can_thanh_toan.trang_thai === "DANG_XU_LY") hint("Khoản học phí đang được thanh toán ở giao dịch khác. Thử lại sau ít phút.", "bad");
+      else hint(`Tìm thấy ${data.danh_sach_hoc_phi.length} khoản học phí. Tổng còn nợ ${App.vnd(data.tong_no)}.`, "ok");
+    } catch (err) {
+      if (seq !== state.lookupSeq) return;
+      renderStudent(null);
+      $("mssv").setAttribute("aria-invalid", "true");
+      hint(err.status === 404 ? "Không tìm thấy sinh viên với MSSV này." : err.message, "bad");
+    }
+  }
+
+  $("agree").addEventListener("change", evaluate);
+
+  $("payForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if ($("submit").disabled) return;
+    const btn = $("submit");
+    App.setBusy(btn, true, "Đang gửi OTP…");
+    try {
+      // Idempotency-Key: bấm 2 lần / mạng chập chờn gửi lại cũng chỉ tạo 1 giao dịch
+      const { data } = await App.api("/api/v1/payments", {
+        method: "POST", body: { ma_hp: state.fee.ma_hp }, headers: { "Idempotency-Key": state.idemKey },
+      });
+      location.href = `otp.html?gd=${encodeURIComponent(data.ma_gd)}`;
+    } catch (err) {
+      App.setBusy(btn, false);
+      state.idemKey = App.uuid();
+      App.toast(err.message, "bad");
+      if (["FEE_LOCKED", "FEE_ALREADY_PAID", "INSUFFICIENT_BALANCE"].includes(err.code)) {
+        await App.refreshMe();
+        lookup($("mssv").value);
+      }
+      evaluate();
+    }
+  });
+
+  const pre = new URLSearchParams(location.search).get("mssv");
+  if (pre) { $("mssv").value = pre; $("mssv").dispatchEvent(new Event("input")); }
+</script>
+</body>
+</html>

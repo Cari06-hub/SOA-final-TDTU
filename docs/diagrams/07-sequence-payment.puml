@@ -1,0 +1,59 @@
+@startuml seq-payment
+!include _style.iuml
+title Sequence - Thanh toán học phí thành công (Saga orchestration)
+autonumber
+
+actor "Người dùng" as U
+participant "Web UI" as UI
+participant "API Gateway" as GW
+participant "Payment Service" as P
+database "db_payment" as DP
+participant "Fee Service" as F
+participant "Auth Service" as A
+participant "OTP/Notification" as O
+participant "SMTP" as M
+
+== Giai đoạn 1: khởi tạo giao dịch ==
+U -> UI : bấm "Xác nhận giao dịch"
+UI -> GW : POST /api/v1/payments {ma_hp}\nIdempotency-Key
+GW -> P
+P -> DP : tìm theo Idempotency-Key (đã có -> trả lại)
+P -> F : GET /internal/fees/{ma_hp}
+F --> P : số tiền, trạng thái
+P -> A : GET /internal/accounts/{id}
+A --> P : họ tên, email, số dư
+P -> P : kiểm tra học phí chưa thanh toán\nvà số dư >= học phí
+P -> DP : INSERT giao_dich (PENDING_OTP)
+P -> F : POST /internal/fees/{ma_hp}/hold {ma_gd}
+F -> F : UPDATE ... SET DANG_XU_LY\nWHERE CHUA_THANH_TOAN (nguyên tử)
+F --> P : 200 đã giữ chỗ
+P -> O : POST /internal/otp {ma_gd, email}
+O -> O : sinh OTP 6 số (CSPRNG), lưu HMAC,\nhạn 5 phút, unique khi ACTIVE
+O -> M : email OTP
+O --> P : 201 {het_han_luc}
+P --> UI : 201 {ma_gd, PENDING_OTP}
+UI -> U : màn hình nhập OTP + đếm ngược
+
+== Giai đoạn 2: xác nhận OTP & thực thi ==
+U -> UI : nhập OTP
+UI -> GW : POST /api/v1/payments/{ma_gd}/confirm {otp}
+GW -> P
+P -> DP : UPDATE giao_dich SET PROCESSING\nWHERE trang_thai = 'PENDING_OTP'
+note right : compare-and-set:\nchặn xác nhận trùng/đồng thời
+P -> O : POST /internal/otp/verify
+O -> O : SELECT ... FOR UPDATE, so khớp,\nkiểm tra hạn -> USED
+O --> P : 200 hợp lệ
+P -> A : POST /internal/accounts/{id}/debit {ma_gd, amount}
+A -> A : BEGIN; SELECT ... FOR UPDATE;\nUPDATE so_du = so_du - x WHERE so_du >= x;\nINSERT bien_dong_so_du; COMMIT
+A --> P : 200 {so_du_sau}
+P -> F : POST /internal/fees/{ma_hp}/settle {ma_gd}
+F -> F : UPDATE SET DA_THANH_TOAN\nWHERE DANG_XU_LY AND ma_gd_giu_cho = ma_gd
+F --> P : 200
+P -> DP : UPDATE giao_dich SET SUCCESS, so_du_sau
+P --> UI : 200 SUCCESS
+UI -> U : biên lai "ĐÃ THANH TOÁN"
+
+P ->> O : (bất đồng bộ) POST /internal/notifications/payment-success
+O -> M : email xác nhận giao dịch
+P -> DP : email_xac_nhan_da_gui = true
+@enduml

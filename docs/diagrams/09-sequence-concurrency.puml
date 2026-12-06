@@ -1,0 +1,49 @@
+@startuml seq-concurrency
+!include _style.iuml
+title Sequence - Hai tình huống đồng thời của đề bài
+
+participant "Giao dịch GD1" as T1
+participant "Giao dịch GD2" as T2
+participant "Auth Service" as A
+database "db_auth\n(tai_khoan id=7, số dư 15tr)" as DA
+participant "Fee Service" as F
+database "db_fee\n(HP-X, CHUA_THANH_TOAN)" as DF
+
+== Tình huống 1: 2 giao dịch (10tr mỗi cái) trên CÙNG MỘT TÀI KHOẢN ==
+par
+  T1 -> A : debit(7, GD1, 10tr)
+  A -> DA : BEGIN; SELECT ... WHERE id=7 FOR UPDATE
+  DA --> A : khóa dòng, số dư 15tr
+else
+  T2 -> A : debit(7, GD2, 10tr)
+  A -> DA : BEGIN; SELECT ... WHERE id=7 FOR UPDATE
+  note right of DA #FDECEA : CHỜ khóa của GD1
+end
+A -> DA : UPDATE so_du = so_du - 10tr WHERE so_du >= 10tr -> 5tr
+A -> DA : INSERT bien_dong_so_du (GD1, DEBIT); COMMIT
+A --> T1 : 200 (số dư 5tr)
+DA --> A : GD2 nhận khóa, đọc số dư MỚI = 5tr
+A -> DA : UPDATE ... WHERE so_du >= 10tr -> 0 dòng
+A -> DA : ROLLBACK
+A --> T2 : 422 INSUFFICIENT_BALANCE
+note over T2 : Saga GD2 nhả giữ chỗ học phí -> FAILED\nSố dư không bao giờ âm (thêm CHECK so_du >= 0)
+
+== Tình huống 2: 2 tài khoản cùng thanh toán HP-X ==
+par
+  T1 -> F : hold(HP-X, GD1)
+  F -> DF : UPDATE hoc_phi SET DANG_XU_LY, ma_gd_giu_cho=GD1\nWHERE ma_hp='HP-X' AND trang_thai='CHUA_THANH_TOAN'
+else
+  T2 -> F : hold(HP-X, GD2)
+  F -> DF : UPDATE ... (cùng câu lệnh)
+  note right of DF #FDECEA : chờ khóa dòng của GD1
+end
+DF --> F : GD1: 1 dòng được cập nhật
+F --> T1 : 200 giữ chỗ -> gửi OTP
+DF --> F : GD2: đánh giá lại WHERE trên dữ liệu mới\n(trang_thai = DANG_XU_LY) -> 0 dòng
+F --> T2 : 409 FEE_LOCKED
+note over T1, DF
+  Lớp bảo vệ bổ sung: settle chỉ thành công khi ma_gd_giu_cho = ma_gd,
+  UNIQUE(ma_hp) WHERE SUCCESS trong db_payment, UNIQUE(ma_gd_thanh_toan) trong db_fee.
+  => Khoản học phí chỉ được thanh toán thành công ĐÚNG 1 LẦN.
+end note
+@enduml

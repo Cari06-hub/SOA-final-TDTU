@@ -1,0 +1,54 @@
+@startuml seq-compensation
+!include _style.iuml
+title Sequence - Lỗi trong Saga & giao dịch bù trừ (compensation)
+autonumber
+
+participant "Payment Service" as P
+database "db_payment" as DP
+participant "Auth Service" as A
+participant "Fee Service" as F
+participant "OTP Service" as O
+
+P -> DP : PENDING_OTP -> PROCESSING
+P -> O : verify OTP
+O --> P : 200
+
+alt (a) số dư không còn đủ lúc trừ tiền
+  P -> A : debit
+  A --> P : 422 INSUFFICIENT_BALANCE (chưa trừ)
+  P -> F : release (nhả giữ chỗ học phí)
+  P -> DP : PROCESSING -> FAILED
+else (b) gạch nợ thất bại sau khi đã trừ tiền
+  P -> A : debit
+  A --> P : 200 đã trừ
+  P -> F : settle
+  F --> P : 409 FEE_HOLD_LOST
+  P -> A : refund {ma_gd}
+  note right : hoàn đúng số đã trừ,\nUNIQUE(ma_gd, REFUND) -> chỉ hoàn 1 lần
+  P -> F : release
+  P -> DP : PROCESSING -> FAILED
+else (c) lỗi mạng: không biết đã trừ hay chưa
+  P -> A : debit
+  A -[#B42318]-> P : timeout
+  P -> A : refund {ma_gd} (idempotent:\nkhông có DEBIT thì bỏ qua)
+  P -> F : release
+  P -> DP : PROCESSING -> FAILED
+else (d) bù trừ cũng thất bại (service khác đang lỗi)
+  P -> DP : giữ nguyên PROCESSING
+  P --> P : 502 TRANSACTION_PENDING_RECONCILIATION
+  ... MaintenanceJob mỗi 15 giây ...
+  P -> F : GET fee
+  alt học phí đã gạch nợ bởi chính ma_gd
+    P -> DP : -> SUCCESS
+  else chưa
+    P -> A : refund
+    P -> F : release
+    P -> DP : -> FAILED (RECONCILED)
+  end
+end
+
+== Hết hạn OTP ==
+P -> DP : tìm PENDING_OTP có otp_het_han_luc < now
+P -> DP : PENDING_OTP -> EXPIRED
+P -> F : release (học phí mở lại cho người khác)
+@enduml

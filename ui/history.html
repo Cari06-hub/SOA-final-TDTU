@@ -1,120 +1,112 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lịch sử giao dịch</title>
-    <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-        body { display: flex; flex-direction: column; min-height: 100vh; background: #f0f2f5; color: #333; }
-        main { flex: 1; padding: 30px 15px; max-width: 900px; margin: 0 auto; width: 100%; }
-        h2 { color: #007bff; margin-bottom: 20px; font-size: 22px; }
-        .card { background: #fff; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 25px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        th, td { padding: 12px 14px; border-bottom: 1px solid #e0e0e0; text-align: left; font-size: 14px; }
-        th { background: #f8f9fa; font-weight: 600; color: #555; }
-        tr:hover { background: #f5f8ff; }
-        .badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
-        .badge-success { background: #d4edda; color: #155724; }
-        .badge-failed  { background: #f8d7da; color: #721c24; }
-        .badge-processing { background: #fff3cd; color: #856404; }
-        .empty { text-align: center; color: #aaa; padding: 40px 0; font-size: 15px; }
-        .back-btn { display: inline-block; margin-bottom: 20px; color: #007bff; text-decoration: none; font-size: 14px; }
-        .back-btn:hover { text-decoration: underline; }
-        .loading { text-align: center; color: #aaa; padding: 30px; }
-    </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lịch sử giao dịch · iBanking TDTU</title>
+  <link rel="stylesheet" href="assets/app.css">
 </head>
 <body>
-    <div id="header-container"></div>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Lịch sử giao dịch</h1>
+      <p>Các giao dịch thanh toán học phí và biến động số dư của tài khoản.</p>
+    </div>
+    <a class="btn btn-primary" href="payment.html">Thanh toán học phí</a>
+  </div>
 
-    <main>
-        <a href="fee_payment.html" class="back-btn">← Quay lại Thanh toán</a>
-        <h2>📋 Lịch sử giao dịch</h2>
-        <div class="card">
-            <div id="tableContainer" class="loading">Đang tải dữ liệu...</div>
-        </div>
-    </main>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="tx">Giao dịch học phí</button>
+    <button role="tab" aria-selected="false" data-tab="ledger">Biến động số dư</button>
+  </div>
 
-    <div id="footer-container"></div>
+  <section class="panel" id="tab-tx">
+    <div class="toolbar">
+      <label for="filter" class="muted" style="font-size:14px">Trạng thái</label>
+      <select class="input" id="filter">
+        <option value="">Tất cả</option>
+        <option value="SUCCESS">Thành công</option>
+        <option value="PENDING_OTP">Chờ xác thực OTP</option>
+        <option value="FAILED">Thất bại</option>
+        <option value="EXPIRED">Hết hạn</option>
+        <option value="CANCELLED">Đã hủy</option>
+      </select>
+      <span class="muted" id="summary" style="margin-left:auto;font-size:14px"></span>
+    </div>
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th>Thời gian</th><th>Mã giao dịch</th><th>Sinh viên</th><th>Học kỳ</th><th class="money">Số tiền</th><th>Trạng thái</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="6" class="empty">Đang tải…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
 
-    <script>
-        async function loadComponents() {
-            try {
-                const [hRes, fRes] = await Promise.all([fetch('header.html'), fetch('footer.html')]);
-                if (hRes.ok) document.getElementById('header-container').innerHTML = await hRes.text();
-                if (fRes.ok) document.getElementById('footer-container').innerHTML = await fRes.text();
-            } catch(e) {}
-        }
-        loadComponents();
+  <section class="panel hidden" id="tab-ledger">
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th>Thời gian</th><th>Mã giao dịch</th><th>Loại</th><th class="money">Số tiền</th><th class="money">Số dư sau</th></tr></thead>
+        <tbody id="ledger"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
 
-        const token = localStorage.getItem('access_token');
-        const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+<script src="assets/app.js"></script>
+<script>
+  App.requireLogin();
+  const $ = (id) => document.getElementById(id);
 
-        if (!token || !currentUser.id) {
-            window.location.href = 'login.html';
-        }
+  async function loadTx() {
+    const status = $("filter").value;
+    try {
+      const { data } = await App.api(`/api/v1/payments?limit=100${status ? "&trang_thai=" + status : ""}`);
+      const paid = data.filter((t) => t.trang_thai === "SUCCESS").reduce((s, t) => s + Number(t.so_tien), 0);
+      $("summary").textContent = `${data.length} giao dịch · đã thanh toán ${App.vnd(paid)}`;
+      $("rows").innerHTML = data.length ? data.map((t) => `
+        <tr class="clickable" tabindex="0" data-gd="${App.esc(t.ma_gd)}">
+          <td class="num">${App.dateTime(t.ngay_tao)}</td>
+          <td class="num">${App.esc(t.ma_gd)}</td>
+          <td>${App.esc(t.ho_ten_sv)}<div class="muted" style="font-size:13px">${App.esc(t.mssv)}</div></td>
+          <td>${App.esc(t.hoc_ky)}</td>
+          <td class="money">${App.vnd(t.so_tien)}</td>
+          <td>${App.badge(App.TX_STATUS, t.trang_thai)}</td>
+        </tr>`).join("")
+        : `<tr><td colspan="6" class="empty">Chưa có giao dịch nào${status ? " ở trạng thái này" : ""}. <a href="payment.html">Thanh toán học phí</a></td></tr>`;
+    } catch (e) {
+      $("rows").innerHTML = `<tr><td colspan="6" class="empty">${App.esc(e.message)}</td></tr>`;
+    }
+  }
 
-        function statusBadge(s) {
-            if (s === 'SUCCESS')    return '<span class="badge badge-success">Thành công</span>';
-            if (s === 'FAILED')     return '<span class="badge badge-failed">Thất bại</span>';
-            if (s === 'PROCESSING') return '<span class="badge badge-processing">Đang xử lý</span>';
-            return `<span class="badge">${s}</span>`;
-        }
+  async function loadLedger() {
+    try {
+      const { data } = await App.api("/api/v1/users/me/balance-history");
+      $("ledger").innerHTML = data.length ? data.map((x) => `
+        <tr>
+          <td class="num">${App.dateTime(x.ngay_tao)}</td>
+          <td class="num">${App.esc(x.ma_gd)}</td>
+          <td>${x.loai === "DEBIT" ? '<span class="badge bad">Trừ tiền</span>' : '<span class="badge ok">Hoàn tiền</span>'}</td>
+          <td class="money" style="color:var(--${x.loai === "DEBIT" ? "bad" : "ok"})">${x.loai === "DEBIT" ? "−" : "+"}${App.vnd(x.so_tien)}</td>
+          <td class="money">${App.vnd(x.so_du_sau)}</td>
+        </tr>`).join("") : `<tr><td colspan="5" class="empty">Chưa có biến động số dư.</td></tr>`;
+    } catch (e) {
+      $("ledger").innerHTML = `<tr><td colspan="5" class="empty">${App.esc(e.message)}</td></tr>`;
+    }
+  }
 
-        function formatMoney(n) {
-            return Number(n).toLocaleString('vi-VN') + ' đ';
-        }
-
-        function formatDate(s) {
-            if (!s) return '';
-            const d = new Date(s);
-            if (isNaN(d)) return s;
-            return d.toLocaleString('vi-VN');
-        }
-
-        async function loadHistory() {
-            const container = document.getElementById('tableContainer');
-            try {
-                const res = await fetch(`/api/v1/payments/history?user_id=${currentUser.id}`, {
-                    headers: { 'Authorization': 'Bearer ' + token }
-                });
-                const data = await res.json();
-
-                if (!data.data || data.data.length === 0) {
-                    container.innerHTML = '<p class="empty">Bạn chưa có giao dịch nào.</p>';
-                    return;
-                }
-
-                let rows = data.data.map(tx => `
-                    <tr>
-                        <td>${tx.ma_gd}</td>
-                        <td>${tx.ma_hp}</td>
-                        <td>${formatMoney(tx.so_tien)}</td>
-                        <td>${statusBadge(tx.trang_thai)}</td>
-                        <td>${formatDate(tx.thoi_gian_tao)}</td>
-                    </tr>
-                `).join('');
-
-                container.innerHTML = `
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Mã giao dịch</th>
-                                <th>Mã học phí</th>
-                                <th>Số tiền</th>
-                                <th>Trạng thái</th>
-                                <th>Thời gian</th>
-                            </tr>
-                        </thead>
-                        <tbody>${rows}</tbody>
-                    </table>
-                `;
-            } catch(e) {
-                container.innerHTML = '<p class="empty">Không thể tải lịch sử giao dịch.</p>';
-            }
-        }
-
-        loadHistory();
-    </script>
+  $("rows").addEventListener("click", (e) => {
+    const tr = e.target.closest("tr[data-gd]");
+    if (tr) location.href = `result.html?gd=${encodeURIComponent(tr.dataset.gd)}`;
+  });
+  $("rows").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.closest("tr[data-gd]")?.click(); });
+  $("filter").addEventListener("change", loadTx);
+  document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll("[data-tab]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+    $("tab-tx").classList.toggle("hidden", b.dataset.tab !== "tx");
+    $("tab-ledger").classList.toggle("hidden", b.dataset.tab !== "ledger");
+    if (b.dataset.tab === "ledger") loadLedger();
+  }));
+  loadTx();
+</script>
 </body>
 </html>

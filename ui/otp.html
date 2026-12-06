@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xác thực OTP · iBanking TDTU</title>
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<main class="page">
+  <ol class="steps" aria-label="Các bước thanh toán">
+    <li class="done">Nhập thông tin</li>
+    <li class="current" aria-current="step">Xác thực OTP</li>
+    <li>Kết quả</li>
+  </ol>
+
+  <section class="panel otp-panel">
+    <h1>Nhập mã OTP</h1>
+    <p style="margin-top:8px">Mã 6 số đã được gửi tới <b id="email">email của bạn</b> cho giao dịch <b id="gd">—</b>.</p>
+    <p class="num" style="margin-top:14px;font-size:15px">Thanh toán <b id="amount">—</b> học phí cho <b id="student">—</b></p>
+
+    <div id="alert" class="alert bad hidden" role="alert" style="margin-top:18px"></div>
+
+    <form id="otpForm" novalidate>
+      <div class="otp-boxes" id="boxes" role="group" aria-label="Mã OTP 6 chữ số">
+        <input inputmode="numeric" maxlength="1" aria-label="Chữ số 1" autocomplete="one-time-code">
+        <input inputmode="numeric" maxlength="1" aria-label="Chữ số 2">
+        <input inputmode="numeric" maxlength="1" aria-label="Chữ số 3">
+        <input inputmode="numeric" maxlength="1" aria-label="Chữ số 4">
+        <input inputmode="numeric" maxlength="1" aria-label="Chữ số 5">
+        <input inputmode="numeric" maxlength="1" aria-label="Chữ số 6">
+      </div>
+      <div class="countdown" id="countdown" aria-live="polite">Mã hết hạn sau <b>--:--</b></div>
+      <button class="btn btn-primary btn-block" id="confirm" type="submit" disabled>Xác nhận thanh toán</button>
+    </form>
+    <div class="otp-actions">
+      <button class="btn btn-ghost btn-sm" id="resend" type="button" disabled>Gửi lại mã</button>
+      <button class="btn btn-danger btn-sm" id="cancel" type="button">Hủy giao dịch</button>
+    </div>
+  </section>
+</main>
+
+<script src="assets/app.js"></script>
+<script>
+  App.requireLogin();
+  const $ = (id) => document.getElementById(id);
+  const gd = new URLSearchParams(location.search).get("gd");
+  if (!gd) location.replace("payment.html");
+  const boxes = [...document.querySelectorAll("#boxes input")];
+  let expiresAt = null, resendAt = 0, tick;
+
+  const showAlert = (msg, tone = "bad") => { const a = $("alert"); a.className = `alert ${tone}`; a.textContent = msg; a.classList.toggle("hidden", !msg); };
+  const code = () => boxes.map((b) => b.value).join("");
+  const goResult = () => location.replace(`result.html?gd=${encodeURIComponent(gd)}`);
+
+  async function load() {
+    try {
+      const { data } = await App.api(`/api/v1/payments/${encodeURIComponent(gd)}`);
+      if (data.trang_thai !== "PENDING_OTP") return goResult();
+      $("gd").textContent = data.ma_gd;
+      $("email").textContent = data.nguoi_nop.email;
+      $("amount").textContent = App.vnd(data.so_tien);
+      $("student").textContent = `${data.ho_ten_sv} (${data.mssv})`;
+      expiresAt = App.parseTime(data.otp_het_han_luc);
+      resendAt = App.parseTime(data.ngay_tao).getTime() + 60000;
+      boxes[0].focus();
+      clearInterval(tick);
+      tick = setInterval(render, 500);
+      render();
+    } catch (e) {
+      showAlert(e.message);
+    }
+  }
+
+  function render() {
+    const left = expiresAt ? Math.max(0, Math.floor((expiresAt - Date.now()) / 1000)) : 0;
+    const mm = String(Math.floor(left / 60)).padStart(2, "0"), ss = String(left % 60).padStart(2, "0");
+    const cd = $("countdown");
+    cd.classList.toggle("low", left <= 60);
+    cd.innerHTML = left > 0 ? `Mã hết hạn sau <b>${mm}:${ss}</b>` : `<b>Mã OTP đã hết hạn.</b> Bấm "Gửi lại mã" để nhận mã mới.`;
+    const wait = Math.ceil((resendAt - Date.now()) / 1000);
+    $("resend").disabled = wait > 0;
+    $("resend").textContent = wait > 0 ? `Gửi lại mã (${wait}s)` : "Gửi lại mã";
+    $("confirm").disabled = left === 0 || code().length !== 6;
+  }
+
+  boxes.forEach((box, i) => {
+    box.addEventListener("input", () => {
+      box.value = box.value.replace(/\D/g, "").slice(-1);
+      if (box.value && i < 5) boxes[i + 1].focus();
+      render();
+      if (code().length === 6) $("otpForm").requestSubmit();
+    });
+    box.addEventListener("keydown", (e) => {
+      if (e.key === "Backspace" && !box.value && i > 0) boxes[i - 1].focus();
+      if (e.key === "ArrowLeft" && i > 0) boxes[i - 1].focus();
+      if (e.key === "ArrowRight" && i < 5) boxes[i + 1].focus();
+    });
+    box.addEventListener("paste", (e) => {
+      const digits = (e.clipboardData.getData("text") || "").replace(/\D/g, "").slice(0, 6);
+      if (!digits) return;
+      e.preventDefault();
+      digits.split("").forEach((d, j) => { if (boxes[j]) boxes[j].value = d; });
+      boxes[Math.min(digits.length, 5)].focus();
+      render();
+      if (digits.length === 6) $("otpForm").requestSubmit();
+    });
+  });
+
+  let submitting = false;
+  $("otpForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (submitting || code().length !== 6) return;
+    submitting = true;
+    const btn = $("confirm");
+    App.setBusy(btn, true, "Đang thanh toán…");
+    try {
+      await App.api(`/api/v1/payments/${encodeURIComponent(gd)}/confirm`, { method: "POST", body: { otp: code() } });
+      goResult();
+    } catch (err) {
+      if (err.code === "OTP_INVALID") {
+        showAlert(err.message);
+        boxes.forEach((b) => (b.value = ""));
+        $("boxes").classList.remove("shake"); void $("boxes").offsetWidth; $("boxes").classList.add("shake");
+        boxes[0].focus();
+      } else if (["OTP_LOCKED", "OTP_EXPIRED", "TRANSACTION_CLOSED", "INSUFFICIENT_BALANCE", "FEE_HOLD_LOST",
+                  "FEE_ALREADY_PAID", "TRANSACTION_PENDING_RECONCILIATION", "TRANSACTION_IN_PROGRESS"].includes(err.code)) {
+        goResult();
+        return;
+      } else {
+        showAlert(err.message);
+      }
+      App.setBusy(btn, false);
+      render();
+    } finally {
+      submitting = false;
+    }
+  });
+
+  $("resend").addEventListener("click", async () => {
+    const btn = $("resend");
+    btn.disabled = true;
+    try {
+      const { data } = await App.api(`/api/v1/payments/${encodeURIComponent(gd)}/otp/resend`, { method: "POST" });
+      expiresAt = App.parseTime(data.otp_het_han_luc);
+      resendAt = Date.now() + 60000;
+      showAlert(`Đã gửi mã mới tới ${data.nguoi_nop.email}. Mã cũ không còn hiệu lực.`, "info");
+      boxes.forEach((b) => (b.value = ""));
+      boxes[0].focus();
+    } catch (err) {
+      if (err.details?.retry_after_seconds) resendAt = Date.now() + err.details.retry_after_seconds * 1000;
+      showAlert(err.message);
+      if (err.code === "TRANSACTION_NOT_PENDING") goResult();
+    }
+    render();
+  });
+
+  $("cancel").addEventListener("click", async () => {
+    if (!confirm("Hủy giao dịch này? Khoản học phí sẽ được mở lại để thanh toán sau.")) return;
+    try {
+      await App.api(`/api/v1/payments/${encodeURIComponent(gd)}/cancel`, { method: "POST" });
+      App.toast("Đã hủy giao dịch");
+    } catch (err) { App.toast(err.message, "bad"); }
+    goResult();
+  });
+
+  load();
+</script>
+</body>
+</html>
