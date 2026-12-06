@@ -1,0 +1,7 @@
+# Payment Service (Java + HttpServer + JDBC)
+FROM eclipse-temurin:17-jdk
+WORKDIR /app
+COPY services/payment_service/ /app/services/payment_service/
+RUN rm -f services/payment_service/*.class \
+    && javac -encoding UTF-8 -cp "services/payment_service/postgresql-42.7.3.jar" services/payment_service/*.java
+CMD ["java", "-cp", ".:services/payment_service/postgresql-42.7.3.jar", "services.payment_service.payment_process"]

@@ -1,0 +1,6 @@
+# API Gateway (Python http.server) + giao diện tĩnh
+FROM python:3.12-slim
+WORKDIR /app
+COPY gateway.py /app/
+COPY ui/ /app/ui/
+CMD ["python", "gateway.py"]

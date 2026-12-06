@@ -1,0 +1,68 @@
+# Triển khai toàn bộ hệ thống: 1 PostgreSQL + 4 Microservices + 1 API Gateway
+# Mã nguồn hiện gọi nhau qua "localhost" nên các container dùng chung một network namespace
+# (network_mode: service:db) - tương tự mô hình Pod của Kubernetes, không cần sửa mã nguồn.
+# Chạy:  docker compose -f report/docker/docker-compose.yml up -d --build
+name: ibanking-tuition
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "123456"
+    volumes:
+      - ../sql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "8000:8000"          # API Gateway - điểm vào duy nhất cho người dùng
+      - "5432:5432"          # (tùy chọn) để công cụ quản trị/kiểm thử truy cập PostgreSQL
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d db_payment"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  auth-service:
+    build:
+      context: ../..
+      dockerfile: report/docker/Dockerfile.php
+      args: { SERVICE_DIR: services/auth_service, PORT: "8001" }
+    network_mode: "service:db"
+    depends_on: { db: { condition: service_healthy } }
+    restart: unless-stopped
+
+  fee-service:
+    build:
+      context: ../..
+      dockerfile: report/docker/Dockerfile.php
+      args: { SERVICE_DIR: services/fee_service, PORT: "8002" }
+    network_mode: "service:db"
+    depends_on: { db: { condition: service_healthy } }
+    restart: unless-stopped
+
+  otp-service:
+    build:
+      context: ../..
+      dockerfile: report/docker/Dockerfile.otp
+    network_mode: "service:db"
+    depends_on: { db: { condition: service_healthy } }
+    restart: unless-stopped
+
+  payment-service:
+    build:
+      context: ../..
+      dockerfile: report/docker/Dockerfile.payment
+    network_mode: "service:db"
+    depends_on: { db: { condition: service_healthy } }
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: ../..
+      dockerfile: report/docker/Dockerfile.gateway
+    network_mode: "service:db"
+    depends_on: [auth-service, fee-service, otp-service, payment-service]
+    restart: unless-stopped
+
+volumes:
+  pgdata:

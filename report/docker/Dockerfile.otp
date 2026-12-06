@@ -1,0 +1,6 @@
+# OTP Service (Python + FastAPI)
+FROM python:3.12-slim
+RUN pip install --no-cache-dir fastapi uvicorn psycopg2-binary pydantic
+WORKDIR /app
+COPY services/otp_service/ /app/
+CMD ["python", "otp.py"]
