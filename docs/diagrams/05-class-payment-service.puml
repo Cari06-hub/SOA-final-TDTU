@@ -1,0 +1,135 @@
+@startuml class-payment-service
+!include _style.iuml
+title Class Diagram - Payment Service (Java)
+hide empty members
+skinparam linetype ortho
+skinparam nodesep 40
+skinparam ranksep 50
+
+package api {
+  class PaymentController {
+    + routes() : Router
+    - create(Request) : Response
+    - confirm(Request) : Response
+    - resend(Request) : Response
+    - cancel(Request) : Response
+    - history(Request) : Response
+    - get(Request) : Response
+  }
+}
+
+package service {
+  class PaymentService <<Saga orchestrator>> {
+    + create(Principal, maHp, idempotencyKey) : CreateResult
+    + confirm(Principal, maGd, otp) : Transaction
+    + resendOtp(Principal, maGd) : Transaction
+    + cancel(Principal, maGd) : Transaction
+    + history(Principal, userId, status, limit) : List
+    + expirePending(cutoff) : int
+    + reconcileStuck(cutoff) : int
+    - executeSaga(Transaction) : Transaction
+    - compensate(Transaction, refund, cause)
+    - closeAndRelease(t, from, to, code, reason) : boolean
+  }
+}
+
+package repo {
+  interface TransactionRepository {
+    + insert(Transaction)
+    + find(maGd) : Optional
+    + findByIdempotencyKey(userId, key) : Optional
+    + transition(maGd, from, to, code, reason) : boolean
+    + markSuccess(maGd, soDuSau) : boolean
+    + findPendingOtpExpiredBefore(t) : List
+    + findProcessingNotUpdatedSince(t) : List
+    + addEvent(maGd, buoc, ketQua, chiTiet)
+  }
+  class JdbcTransactionRepository
+}
+
+package client {
+  interface AccountClient {
+    + get(userId) : Account
+    + debit(userId, maGd, amount) : DebitResult
+    + refund(userId, maGd)
+  }
+  interface FeeClient {
+    + get(maHp) : Fee
+    + hold(maHp, maGd, ttl)
+    + settle(maHp, maGd)
+    + release(maHp, maGd)
+  }
+  interface OtpClient {
+    + issue(maGd, email, ...) : OtpIssued
+    + verify(maGd, otp)
+    + notifyPaymentSuccess(payload)
+  }
+  class AuthHttpClient
+  class FeeHttpClient
+  class OtpHttpClient
+  class HttpServiceClient {
+    - baseUrl : String
+    - internalKey : String
+    + get(path) : JsonNode
+    + post(path, body) : JsonNode
+  }
+}
+
+package domain {
+  class Transaction <<record>>
+  enum TransactionStatus
+  class TransactionEvent <<record>>
+}
+
+package security {
+  class JwtVerifier {
+    + authenticate(header) : Principal
+  }
+  class Principal <<record>> {
+    userId : int
+    role : String
+  }
+}
+
+package http {
+  class Router
+  class ApiException {
+    status : int
+    code : String
+    transport : boolean
+  }
+  class RequestContext <<ThreadLocal request-id>>
+}
+
+class PaymentApplication <<main>> {
+  HikariCP pool, HttpServer(32 threads),
+  ScheduledExecutor (job 15s)
+}
+
+PaymentApplication --> PaymentController
+PaymentApplication --> PaymentService
+PaymentController --> PaymentService
+PaymentController --> JwtVerifier
+PaymentController ..> Router
+PaymentService --> TransactionRepository
+PaymentService --> AccountClient
+PaymentService --> FeeClient
+PaymentService --> OtpClient
+PaymentService ..> Transaction
+PaymentService ..> ApiException
+JdbcTransactionRepository ..|> TransactionRepository
+AuthHttpClient ..|> AccountClient
+FeeHttpClient ..|> FeeClient
+OtpHttpClient ..|> OtpClient
+AuthHttpClient --> HttpServiceClient
+FeeHttpClient --> HttpServiceClient
+OtpHttpClient --> HttpServiceClient
+HttpServiceClient ..> RequestContext
+Transaction --> TransactionStatus
+JwtVerifier ..> Principal
+
+note right of PaymentService
+  Phụ thuộc vào interface (Dependency Inversion):
+  unit test thay bằng InMemoryRepository + Fake clients.
+end note
+@enduml

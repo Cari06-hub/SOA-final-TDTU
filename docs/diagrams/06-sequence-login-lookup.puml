@@ -1,0 +1,46 @@
+@startuml seq-login-lookup
+!include _style.iuml
+title Sequence - Đăng nhập & tra cứu học phí
+autonumber
+
+actor "Người dùng" as U
+participant "Web UI" as UI
+participant "API Gateway" as GW
+participant "Auth Service" as A
+database "db_auth" as DA
+participant "Fee Service" as F
+database "db_fee" as DF
+
+U -> UI : nhập username/password
+UI -> GW : POST /api/v1/auth/login
+GW -> A : chuyển tiếp (+X-Request-ID)
+A -> DA : SELECT tai_khoan WHERE username
+A -> A : password_verify (bcrypt)
+alt sai thông tin
+  A --> GW : 401 INVALID_CREDENTIALS
+  GW -> GW : đếm lần sai theo IP (>10/phút -> 429)
+  GW --> UI : 401
+else đúng
+  A -> A : ký JWT HS256 (sub, role, exp 2h)
+  A --> GW : 200 {access_token, user}
+  GW --> UI : 200
+  UI -> UI : lưu token
+end
+
+UI -> GW : GET /api/v1/users/me (Bearer)
+GW -> A
+A -> DA : SELECT họ tên, SĐT, email, số dư
+A --> UI : 200 thông tin người nộp tiền (chỉ đọc)
+
+U -> UI : nhập MSSV
+UI -> GW : GET /api/v1/students/{mssv}
+GW -> F
+F -> F : xác thực JWT, kiểm tra định dạng MSSV
+F -> DF : SELECT sinh_vien + hoc_phi
+alt không tồn tại
+  F --> UI : 404 STUDENT_NOT_FOUND
+else có
+  F --> UI : 200 {họ tên, hoc_phi_can_thanh_toan, danh_sach}
+  UI -> UI : bật nút "Xác nhận giao dịch" khi\nhọc phí CHUA_THANH_TOAN && số dư >= học phí && đồng ý điều khoản
+end
+@enduml

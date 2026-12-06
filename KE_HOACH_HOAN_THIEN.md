@@ -170,3 +170,11 @@ Giữ HTML/CSS/JS thuần (đã có, chạy qua gateway), làm lại cho thống
 3. GĐ4 (UI, ~2 ngày) song song GĐ5 (Docker, ~1 ngày)
 4. GĐ6 (test, ~2 ngày)
 5. GĐ7 (tài liệu, sơ đồ, tập demo, ~2 ngày)
+
+## 6. Trạng thái (đã hoàn thành)
+- [x] GĐ1–GĐ2: 5 service, 4 database (`db/init/`), dữ liệu mẫu
+- [x] GĐ3: nghiệp vụ, Saga + bù trừ, OTP email, idempotency, job hết hạn/đối soát
+- [x] GĐ4: Web UI (`ui/`) + Swagger (`ui/docs.html`)
+- [x] GĐ5: `docker-compose.yml`, `scripts/run_local.sh`
+- [x] GĐ6: 22 JUnit, 7 unit OTP, 26 tích hợp/đồng thời, E2E Playwright, CI
+- [x] GĐ7: README, `docs/THIET_KE.md`, sơ đồ trong `docs/diagrams/`

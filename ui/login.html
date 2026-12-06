@@ -1,180 +1,88 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Đăng nhập - Hệ Thống Quản Lý</title>
-    <style>
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-
-        body {
-            display: flex;
-            flex-direction: column;
-            min-height: 100vh;
-            background: #f0f2f5;
-            color: #333;
-        }
-
-        main {
-            flex: 1;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            padding: 20px;
-        }
-
-        .login-card {
-            background: #fff;
-            padding: 30px;
-            border-radius: 8px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-            width: 100%;
-            max-width: 380px;
-        }
-
-        .login-card h2 {
-            text-align: center;
-            margin-bottom: 20px;
-            font-size: 22px;
-        }
-
-        .form-group {
-            margin-bottom: 15px;
-        }
-
-        .form-group label {
-            display: block;
-            margin-bottom: 6px;
-            color: #555;
-            font-size: 14px;
-        }
-
-        .form-group input {
-            width: 100%;
-            padding: 10px;
-            border: 1px solid #ccc;
-            border-radius: 4px;
-            outline: none;
-            transition: border-color 0.2s;
-        }
-
-        .form-group input:focus {
-            border-color: #007bff;
-        }
-
-        .btn-submit {
-            width: 100%;
-            padding: 11px;
-            background: #007bff;
-            border: none;
-            border-radius: 4px;
-            color: #fff;
-            font-size: 16px;
-            cursor: pointer;
-            transition: background 0.2s;
-            font-weight: 600;
-        }
-
-        .btn-submit:hover {
-            background: #0056b3;
-        }
-
-        .message {
-            margin-top: 15px;
-            font-size: 14px;
-            text-align: center;
-        }
-
-        .error {
-            color: #dc3545;
-        }
-
-        .success {
-            color: #28a745;
-        }
-    </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đăng nhập · iBanking học phí TDTU</title>
+  <link rel="stylesheet" href="assets/app.css">
 </head>
-
 <body>
-    <div id="header-container"></div>
+<main class="login-shell">
+  <section class="login-brand">
+    <div class="brand"><span class="brand-mark">TĐT</span>iBanking học phí</div>
+    <div>
+      <h1>Đóng học phí TDTU từ số dư tài khoản</h1>
+      <p>Thanh toán toàn bộ học phí cho bạn hoặc cho sinh viên khác. Mỗi giao dịch được xác thực bằng mã OTP gửi về email của bạn.</p>
+    </div>
+    <ul class="facts">
+      <li>Tra cứu học phí ngay khi nhập MSSV</li>
+      <li>OTP hiệu lực 5 phút, chỉ dùng một lần</li>
+      <li>Biên lai và email xác nhận sau mỗi giao dịch</li>
+    </ul>
+  </section>
 
-    <main>
-        <div class="login-card">
-            <h2>Đăng Nhập</h2>
-            <form id="loginForm">
-                <div class="form-group">
-                    <label for="username">Tên đăng nhập</label>
-                    <input type="text" id="username" required autocomplete="username">
-                </div>
-                <div class="form-group">
-                    <label for="password">Mật khẩu</label>
-                    <input type="password" id="password" required autocomplete="current-password">
-                </div>
-                <button type="submit" class="btn-submit">Đăng nhập</button>
-            </form>
-            <div id="msg" class="message"></div>
-        </div>
-    </main>
+  <section class="login-form-wrap">
+    <form class="login-form" id="loginForm" novalidate>
+      <div>
+        <h2>Đăng nhập</h2>
+        <p class="muted">Dùng tài khoản iBanking của bạn.</p>
+      </div>
+      <div id="alert" class="alert bad hidden" role="alert"></div>
+      <div class="field">
+        <label for="username">Tên đăng nhập</label>
+        <input class="input" id="username" name="username" autocomplete="username" required autofocus>
+      </div>
+      <div class="field">
+        <label for="password">Mật khẩu</label>
+        <input class="input" id="password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button class="btn btn-primary btn-block" id="submit" type="submit">Đăng nhập</button>
+      <div class="demo-accounts">
+        Tài khoản demo (mật khẩu <b>123456</b>):
+        <button type="button" data-u="tuananh">tuananh</button>,
+        <button type="button" data-u="huyhoang">huyhoang</button>,
+        <button type="button" data-u="chithanh">chithanh</button> (số dư thấp),
+        <button type="button" data-u="phuhuynh">phuhuynh</button> ·
+        quản trị: <button type="button" data-u="admin" data-p="admin123">admin / admin123</button>
+      </div>
+    </form>
+  </section>
+</main>
+<script src="assets/app.js"></script>
+<script>
+  const params = new URLSearchParams(location.search);
+  const next = params.get("next");
+  const safeNext = next && /^[a-z_]+\.html(\?.*)?$/.test(next) ? next : "payment.html";
+  if (App.session.token) location.replace(safeNext);
 
-    <div id="footer-container"></div>
+  const form = document.getElementById("loginForm");
+  const alertBox = document.getElementById("alert");
+  const showAlert = (msg) => { alertBox.textContent = msg; alertBox.classList.toggle("hidden", !msg); };
+  if (params.get("expired")) { alertBox.className = "alert info"; showAlert("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."); }
 
-    <script>
-        async function loadComponents() {
-            try {
-                const [hRes, fRes] = await Promise.all([
-                    fetch('header.html'),
-                    fetch('footer.html')
-                ]);
-                document.getElementById('header-container').innerHTML = await hRes.text();
-                document.getElementById('footer-container').innerHTML = await fRes.text();
-            } catch (e) {
-                console.warn('Lỗi load header/footer', e);
-            }
-        }
-        loadComponents();
+  document.querySelectorAll("[data-u]").forEach((b) => b.addEventListener("click", () => {
+    form.username.value = b.dataset.u;
+    form.password.value = b.dataset.p || "123456";
+    form.password.focus();
+  }));
 
-        document.getElementById('loginForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const msgEl = document.getElementById('msg');
-            msgEl.textContent = '';
-
-            const payload = {
-                username: document.getElementById('username').value.trim(),
-                password: document.getElementById('password').value
-            };
-
-            try {
-                const res = await fetch('/api/v1/auth/login', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-                const data = await res.json();
-
-                if (res.ok) {
-                    if (data.data) {
-                        localStorage.setItem('currentUser', JSON.stringify(data.data));
-                    }
-                    if (data.access_token) {
-                        localStorage.setItem('access_token', data.access_token);
-                    }
-                    window.location.href = "fee_payment.html";
-                } else {
-                    msgEl.className = 'message error';
-                    msgEl.textContent = data.message || 'Đăng nhập thất bại!';
-                }
-            } catch (err) {
-                msgEl.className = 'message error';
-                msgEl.textContent = 'Lỗi kết nối máy chủ.';
-            }
-        });
-    </script>
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    alertBox.className = "alert bad hidden";
+    const username = form.username.value.trim(), password = form.password.value;
+    if (!username || !password) return showAlert("Nhập tên đăng nhập và mật khẩu.");
+    const btn = document.getElementById("submit");
+    App.setBusy(btn, true, "Đang đăng nhập…");
+    try {
+      const { data } = await App.api("/api/v1/auth/login", { method: "POST", body: { username, password } });
+      App.session.save(data.access_token, data.user);
+      location.replace(data.user.vai_tro === "ADMIN" && !next ? "admin.html" : safeNext);
+    } catch (err) {
+      showAlert(err.message);
+      App.setBusy(btn, false);
+      btn.disabled = false;
+    }
+  });
+</script>
 </body>
-
 </html>

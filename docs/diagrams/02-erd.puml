@@ -1,0 +1,134 @@
+@startuml erd
+!include _style.iuml
+title ERD - Database-per-Service (PostgreSQL)
+hide circle
+skinparam linetype ortho
+
+package "db_auth  (Auth Service)" #F4F7FC {
+  entity "tai_khoan" as tk {
+    * id : SERIAL <<PK>>
+    --
+    * username : VARCHAR(50) <<UNIQUE>>
+    * password_hash : VARCHAR(255)
+    * ho_ten : VARCHAR(100)
+    * sdt : VARCHAR(15)
+    * email : VARCHAR(100) <<UNIQUE>>
+    * so_du_kha_dung : NUMERIC(15,2)  CHECK >= 0
+    * vai_tro : VARCHAR(10)  USER | ADMIN
+    ngay_tao, ngay_cap_nhat : TIMESTAMPTZ
+  }
+  entity "bien_dong_so_du" as bd {
+    * id : BIGSERIAL <<PK>>
+    --
+    * tai_khoan_id : INT <<FK>>
+    * ma_gd : VARCHAR(40)
+    * loai : DEBIT | REFUND
+    * so_tien : NUMERIC(15,2)  CHECK > 0
+    * so_du_truoc, so_du_sau : NUMERIC(15,2)
+    ngay_tao : TIMESTAMPTZ
+    ..
+    UNIQUE (ma_gd, loai)  -- idempotency
+  }
+}
+
+package "db_fee  (Fee Service)" #F4F7FC {
+  entity "sinh_vien" as sv {
+    * mssv : VARCHAR(10) <<PK>>
+    --
+    * ho_ten : VARCHAR(100)
+    * khoa : VARCHAR(100)
+    ngay_tao : TIMESTAMPTZ
+  }
+  entity "hoc_phi" as hp {
+    * ma_hp : VARCHAR(40) <<PK>>
+    --
+    * mssv : VARCHAR(10) <<FK>>
+    * hoc_ky : VARCHAR(20)
+    * noi_dung : VARCHAR(200)
+    * so_tien : NUMERIC(15,2)  CHECK > 0
+    * trang_thai : CHUA_THANH_TOAN | DANG_XU_LY | DA_THANH_TOAN
+    ma_gd_giu_cho : VARCHAR(40)
+    giu_cho_den : TIMESTAMPTZ
+    ma_gd_thanh_toan : VARCHAR(40) <<UNIQUE>>
+    ngay_thanh_toan : TIMESTAMPTZ
+    han_nop : DATE
+    ..
+    UNIQUE (mssv, hoc_ky)
+  }
+}
+
+package "db_payment  (Payment Service)" #F4F7FC {
+  entity "giao_dich" as gd {
+    * ma_gd : VARCHAR(40) <<PK>>
+    --
+    * nguoi_nop_id : INT  (ref tai_khoan.id)
+    * nguoi_nop_ho_ten, nguoi_nop_email, nguoi_nop_sdt
+    * ma_hp : VARCHAR(40)  (ref hoc_phi.ma_hp)
+    * mssv, ho_ten_sv, hoc_ky   (snapshot)
+    * so_tien : NUMERIC(15,2)  CHECK > 0
+    * trang_thai : PENDING_OTP | PROCESSING | SUCCESS
+                 | FAILED | EXPIRED | CANCELLED
+    ma_loi, ly_do : VARCHAR
+    idempotency_key : VARCHAR(64)
+    so_du_sau : NUMERIC(15,2)
+    otp_het_han_luc : TIMESTAMPTZ
+    email_xac_nhan_da_gui : BOOLEAN
+    ngay_tao, ngay_cap_nhat, ngay_hoan_tat
+    ..
+    UNIQUE (nguoi_nop_id, idempotency_key)
+    UNIQUE (ma_hp) WHERE trang_thai = 'SUCCESS'
+  }
+  entity "su_kien_giao_dich" as sk {
+    * id : BIGSERIAL <<PK>>
+    --
+    * ma_gd : VARCHAR(40) <<FK>>
+    * buoc : VARCHAR(30)
+    * ket_qua : OK | FAIL | INFO
+    chi_tiet : VARCHAR(500)
+    request_id : VARCHAR(64)
+    ngay_tao : TIMESTAMPTZ
+  }
+}
+
+package "db_otp  (OTP / Notification Service)" #F4F7FC {
+  entity "ma_otp" as otp {
+    * id : BIGSERIAL <<PK>>
+    --
+    * ma_gd : VARCHAR(40)  (ref giao_dich.ma_gd)
+    * email : VARCHAR(100)
+    * otp_hash : CHAR(64)  HMAC-SHA256
+    * trang_thai : ACTIVE | USED | EXPIRED | REVOKED | LOCKED
+    * so_lan_sai, so_lan_sai_toi_da : SMALLINT
+    * het_han_luc : TIMESTAMPTZ  (<= ngay_tao + 5')
+    ngay_tao, ngay_su_dung : TIMESTAMPTZ
+    ..
+    UNIQUE (ma_gd) WHERE ACTIVE
+    UNIQUE (otp_hash) WHERE ACTIVE
+  }
+  entity "nhat_ky_email" as em {
+    * id : BIGSERIAL <<PK>>
+    --
+    * loai : OTP | PAYMENT_SUCCESS
+    ma_gd : VARCHAR(40)
+    * nguoi_nhan, tieu_de
+    * trang_thai : SENT | FAILED
+    loi : TEXT
+    ngay_tao : TIMESTAMPTZ
+  }
+}
+
+tk ||--o{ bd : "có"
+sv ||--o{ hp : "có"
+gd ||--o{ sk : "ghi nhật ký"
+
+tk ||..o{ gd : "nộp tiền\n(tham chiếu logic)"
+hp ||..o{ gd : "được thanh toán bởi\n(tham chiếu logic)"
+gd ||..o{ otp : "xác thực bởi\n(tham chiếu logic)"
+gd ||..o{ bd : "phát sinh\n(ma_gd)"
+
+note bottom of gd
+  Nét đứt = tham chiếu LOGIC giữa các database khác nhau
+  (không có FOREIGN KEY vật lý vì mỗi service sở hữu DB riêng).
+  Tính nhất quán đảm bảo bằng Saga + bù trừ.
+end note
+@enduml
