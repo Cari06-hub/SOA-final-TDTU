@@ -139,5 +139,8 @@ ui/                   Web UI (HTML/CSS/JS) + openapi.yaml
 db/init/              Script tạo 4 database + dữ liệu mẫu
 tests/                Tích hợp, đồng thời, E2E
 scripts/              run_local.sh, demo_concurrency.py
-docs/                 Sơ đồ, ảnh chụp, thiết kế
+docs/                 Thiết kế, đề bài (DE_BAI.md), kế hoạch, sơ đồ, ảnh chụp
+giua_ky/              Tài liệu giai đoạn giữa kỳ: báo cáo Word, draw.io, ôn tập vấn đáp
 ```
+
+> Thư mục `giua_ky/` chỉ chứa tài liệu của bài giữa kỳ, mô tả mã nguồn lúc giữa kỳ (commit `9fc960a`). Mã nguồn hiện tại ở gốc repo là bản final.

@@ -34,7 +34,7 @@
 <a name="1-tong-hop-cai-tien"></a>
 ## 1. Tổng hợp các điểm chỉnh sửa & cải tiến so với ban đầu
 
-Trong quá trình đối soát giữa **Đề bài yêu cầu (SOA_Midterm.md)** và **Source code ban đầu**, hệ thống đã được phát hiện một số hạn chế và được nâng cấp, tối ưu lại:
+Trong quá trình đối soát giữa **Đề bài yêu cầu (docs/DE_BAI.md)** và **Source code ban đầu**, hệ thống đã được phát hiện một số hạn chế và được nâng cấp, tối ưu lại:
 
 | STT | Vấn đề trong bản ban đầu | Yêu cầu chuẩn của đề bài | Giải pháp cải tiến đã hiện thực | File can thiệp |
 |:---:|:---|:---|:---|:---|

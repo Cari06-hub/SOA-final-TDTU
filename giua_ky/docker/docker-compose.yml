@@ -1,7 +1,7 @@
 # Triển khai toàn bộ hệ thống: 1 PostgreSQL + 4 Microservices + 1 API Gateway
 # Mã nguồn hiện gọi nhau qua "localhost" nên các container dùng chung một network namespace
 # (network_mode: service:db) - tương tự mô hình Pod của Kubernetes, không cần sửa mã nguồn.
-# Chạy:  docker compose -f report/docker/docker-compose.yml up -d --build
+# Chạy (trên code giữa kỳ, commit 9fc960a): docker compose -f giua_ky/docker/docker-compose.yml up -d --build
 name: ibanking-tuition
 
 services:
@@ -25,7 +25,7 @@ services:
   auth-service:
     build:
       context: ../..
-      dockerfile: report/docker/Dockerfile.php
+      dockerfile: giua_ky/docker/Dockerfile.php
       args: { SERVICE_DIR: services/auth_service, PORT: "8001" }
     network_mode: "service:db"
     depends_on: { db: { condition: service_healthy } }
@@ -34,7 +34,7 @@ services:
   fee-service:
     build:
       context: ../..
-      dockerfile: report/docker/Dockerfile.php
+      dockerfile: giua_ky/docker/Dockerfile.php
       args: { SERVICE_DIR: services/fee_service, PORT: "8002" }
     network_mode: "service:db"
     depends_on: { db: { condition: service_healthy } }
@@ -43,7 +43,7 @@ services:
   otp-service:
     build:
       context: ../..
-      dockerfile: report/docker/Dockerfile.otp
+      dockerfile: giua_ky/docker/Dockerfile.otp
     network_mode: "service:db"
     depends_on: { db: { condition: service_healthy } }
     restart: unless-stopped
@@ -51,7 +51,7 @@ services:
   payment-service:
     build:
       context: ../..
-      dockerfile: report/docker/Dockerfile.payment
+      dockerfile: giua_ky/docker/Dockerfile.payment
     network_mode: "service:db"
     depends_on: { db: { condition: service_healthy } }
     restart: unless-stopped
@@ -59,7 +59,7 @@ services:
   gateway:
     build:
       context: ../..
-      dockerfile: report/docker/Dockerfile.gateway
+      dockerfile: giua_ky/docker/Dockerfile.gateway
     network_mode: "service:db"
     depends_on: [auth-service, fee-service, otp-service, payment-service]
     restart: unless-stopped
