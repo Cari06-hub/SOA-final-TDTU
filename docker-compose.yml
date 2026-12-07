@@ -1,5 +1,7 @@
 # Khởi chạy toàn bộ hệ thống:  docker compose up --build
 # Ứng dụng: http://localhost:8000   ·   Hộp thư (OTP/biên lai): http://localhost:8025
+# Nhà cung cấp email giả lập (bên thứ ba): http://localhost:9000/docs
+# Trong mạng Docker các service gọi nhau bằng TÊN SERVICE (vd http://otp-service:8003), không dùng localhost.
 name: ibanking-tuition
 
 x-common-env: &common-env
@@ -45,12 +47,33 @@ services:
       DB_NAME: db_fee
     depends_on: { postgres: { condition: service_healthy } }
 
+  # Nhà cung cấp email bên thứ ba (giả lập): nhận REST + API key, chuyển email sang SMTP, báo kết quả qua webhook
+  email-provider:
+    build: ./services/email_provider
+    environment:
+      PROVIDER_API_KEY: ${EMAIL_PROVIDER_API_KEY:-dev-only-provider-api-key}
+      PROVIDER_RATE_LIMIT_PER_MINUTE: ${EMAIL_PROVIDER_RATE_LIMIT:-120}
+      PROVIDER_WEBHOOK_URL: http://api-gateway:8000/webhooks/email-provider
+      PROVIDER_WEBHOOK_SECRET: ${EMAIL_WEBHOOK_SECRET:-dev-only-webhook-secret}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+    ports: ["9000:9000"]
+    depends_on:
+      mailpit: { condition: service_started }
+
   otp-service:
     build: ./services/otp_service
     environment:
       <<: *common-env
       DB_NAME: db_otp
       OTP_PEPPER: ${OTP_PEPPER:-dev-only-otp-pepper}
+      EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-provider}
+      EMAIL_PROVIDER_URL: http://email-provider:9000
+      EMAIL_PROVIDER_API_KEY: ${EMAIL_PROVIDER_API_KEY:-dev-only-provider-api-key}
+      EMAIL_WEBHOOK_SECRET: ${EMAIL_WEBHOOK_SECRET:-dev-only-webhook-secret}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_USER: ${SMTP_USER:-}
@@ -59,7 +82,7 @@ services:
       MAIL_FROM: ${MAIL_FROM:-iBanking TDTU <no-reply@ibanking.local>}
     depends_on:
       postgres: { condition: service_healthy }
-      mailpit: { condition: service_started }
+      email-provider: { condition: service_healthy }
 
   payment-service:
     build: ./services/payment_service

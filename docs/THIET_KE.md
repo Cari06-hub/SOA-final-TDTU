@@ -6,12 +6,12 @@ Tài liệu này giải thích các quyết định thiết kế chính và đ�
 
 | Yêu cầu | Cách đáp ứng | Bằng chứng |
 |---|---|---|
-| Kiến trúc Microservices (không phải monolith) | 5 service độc lập, 3 ngôn ngữ, database riêng cho từng service, triển khai bằng Docker Compose | `docker-compose.yml`, `docs/diagrams/out/architecture.png` |
+| Kiến trúc Microservices (không phải monolith) | 5 service độc lập, 3 ngôn ngữ, cộng một nhà cung cấp email bên thứ ba giả lập, database riêng cho từng service, triển khai bằng Docker Compose | `docker-compose.yml`, `docs/diagrams/out/architecture.png` |
 | OTP qua email | OTP 6 số, hết hạn 5 phút, gửi lại sau 60 giây, khoá sau 5 lần sai, lưu dạng HMAC | `services/otp_service/app/otp_logic.py` |
 | Xử lý giao dịch và đồng thời | Saga có bù trừ, khoá dòng, cập nhật có điều kiện, idempotency, unique index | `PaymentService.java`, `tests/integration/test_concurrency.py` |
 | Sơ đồ kiến trúc microservices | Sơ đồ kiến trúc, ERD, use case, class, sequence, state | `docs/diagrams/` |
 | Giao diện đầy đủ | Đăng nhập, thanh toán, OTP, kết quả, lịch sử, quản trị, tài liệu API | `ui/`, `docs/screenshots/` |
-| Kiểm thử | 22 JUnit, 7 unit OTP, 26 test tích hợp/đồng thời, E2E Playwright, CI | `.github/workflows/ci.yml` |
+| Kiểm thử | 22 JUnit, 28 unit OTP/Notification, 7 unit Mock Email Provider, 34 test tích hợp/đồng thời/E2E thông báo, E2E Playwright, CI | `.github/workflows/ci.yml` |
 
 ## 2. Ranh giới service
 
@@ -82,7 +82,29 @@ PostgreSQL đánh giá lại điều kiện WHERE trên phiên bản dòng mới
 | Dò mật khẩu | Gateway khoá IP sau 10 lần đăng nhập sai trong một phút |
 | Người dùng bỏ ngang | giữ chỗ tự hết hạn; job chuyển giao dịch sang `EXPIRED` và nhả học phí |
 
-## 5. API công khai (qua Gateway, cổng 8000)
+## 5. Tích hợp nhà cung cấp email bên thứ ba
+
+OTP/Notification Service không tự nói chuyện với SMTP mà gọi một **nhà cung cấp email** qua REST, giống cách dùng SendGrid hay Mailgun. Khi demo, nhà cung cấp này là `services/email_provider` (Mock Email Provider, cổng 9000).
+
+```
+Payment ──REST──► OTP/Notification ──REST + X-API-Key + Idempotency-Key──► Email Provider ──SMTP──► Mailpit/Gmail
+                        ▲                                                         │
+                        └──────── API Gateway ◄── webhook email.delivered/bounced ┘  (ký HMAC-SHA256)
+```
+
+| Vấn đề | Cách xử lý |
+|---|---|
+| Đổi nhà cung cấp | Model nội bộ `OutgoingEmail` được ánh xạ sang định dạng riêng của nhà cung cấp trong `to_provider_payload`; API của iBanking không đổi |
+| Bí mật | API key và secret của webhook đọc từ biến môi trường, không ghi trong mã nguồn |
+| Mạng chập chờn | Timeout 5 giây; lỗi mạng hoặc 5xx được thử lại tối đa 3 lần với **cùng** `Idempotency-Key`, nên nhà cung cấp không gửi trùng email |
+| Lỗi từ nhà cung cấp | Không kết nối được → `503`; sai API key → `502`; 5xx → `502`; bị giới hạn tần suất → `429` kèm `Retry-After` |
+| Gửi OTP thất bại | OTP bị thu hồi, Payment Service chuyển giao dịch sang `FAILED` và nhả giữ chỗ học phí (bù trừ Saga) |
+| Gửi email xác nhận thất bại | Không huỷ thanh toán: đây là thao tác phụ, chỉ ghi `EMAIL_CONFIRMATION FAIL` vào dòng thời gian giao dịch (partial failure) |
+| Kết quả gửi đến sau | Nhà cung cấp gọi webhook; OTP Service kiểm tra chữ ký HMAC và timestamp (lệch quá 5 phút thì từ chối), lưu `event_id` vào `su_kien_webhook` để mỗi sự kiện chỉ áp dụng một lần |
+
+Trạng thái trong `nhat_ky_email`: `PENDING → QUEUED → DELIVERED | BOUNCED | FAILED` (kênh PROVIDER) hoặc `PENDING → SENT | FAILED` (kênh SMTP).
+
+## 6. API công khai (qua Gateway, cổng 8000)
 
 | Method | Đường dẫn | Mô tả |
 |---|---|---|
@@ -96,6 +118,9 @@ PostgreSQL đánh giá lại điều kiện WHERE trên phiên bản dòng mới
 | POST | `/api/v1/payments/{ma_gd}/confirm` | Xác nhận OTP và thực thi thanh toán |
 | POST | `/api/v1/payments/{ma_gd}/otp/resend` | Gửi lại OTP |
 | POST | `/api/v1/payments/{ma_gd}/cancel` | Huỷ giao dịch |
+| GET | `/api/v1/notifications/me` | Email hệ thống đã gửi cho tôi (JWT) |
+| GET | `/api/v1/notifications`, `/api/v1/notifications/stats` | Nhật ký và thống kê email (chỉ ADMIN, sai vai trò trả `403`) |
+| POST | `/webhooks/email-provider` | Nhà cung cấp email báo kết quả gửi (chữ ký HMAC) |
 | GET/POST/PATCH/DELETE | `/api/v1/users…`, `/api/v1/students…`, `/api/v1/fees…` | Quản trị (vai trò ADMIN) |
 | GET | `/health` | Tình trạng các service |
 
@@ -103,11 +128,12 @@ API nội bộ (`/internal/...`) được mô tả trong `ui/openapi.yaml`; Gate
 
 Lỗi trả về cùng một dạng: `{"status": "error", "error": {"code": "FEE_LOCKED", "message": "..."}, "request_id": "..."}`.
 
-## 6. Kịch bản demo gợi ý (khoảng 5 phút)
+## 7. Kịch bản demo gợi ý (khoảng 5 phút)
 
 1. `docker compose up --build`, mở `http://localhost:8000/health` để thấy cả 5 service đều UP.
 2. Đăng nhập `tuananh / 123456`, nhập MSSV `52400101`, đồng ý điều khoản, rồi xác nhận.
 3. Mở Mailpit ở `http://localhost:8025`, lấy OTP, nhập vào và xem biên lai "ĐÃ THANH TOÁN" cùng dòng thời gian Saga.
 4. Thử nhập OTP sai, đợi OTP hết hạn, hoặc dùng tài khoản `chithanh` (không đủ tiền) để thấy các thông báo lỗi.
 5. Chạy `python3 scripts/demo_concurrency.py` để xem hai kịch bản tranh chấp.
-6. Đăng nhập `admin / admin123` và mở trang quản trị để xem toàn bộ giao dịch.
+6. Đăng nhập `admin / admin123` và mở trang quản trị để xem toàn bộ giao dịch, rồi mở tab **Nhật ký email** để thấy email chuyển từ "Nhà cung cấp đã nhận" sang "Đã giao" nhờ webhook.
+7. Tạo một tài khoản có email `...@bounce.test` (email bị trả về) hoặc `...@fail.test` (nhà cung cấp lỗi 500) để demo lỗi một phần.

@@ -1,7 +1,8 @@
 """API GATEWAY (port 8000) — điểm vào duy nhất của hệ thống.
 
 Chức năng:
-  * Định tuyến /api/v1/* tới đúng microservice (Auth, Fee, Payment)
+  * Định tuyến /api/v1/* tới đúng microservice (Auth, Fee, Payment, OTP/Notification)
+  * Chuyển tiếp webhook của nhà cung cấp email (POST /webhooks/email-provider) tới OTP Service
   * CHẶN mọi đường dẫn /internal/* (API nội bộ giữa các service không được lộ ra ngoài)
   * Sinh / chuyển tiếp X-Request-ID để truy vết 1 request xuyên suốt các service
   * Log truy cập dạng JSON, khóa tạm IP đăng nhập sai nhiều lần (chống dò mật khẩu)
@@ -39,7 +40,10 @@ ROUTES = [
     (re.compile(r"^/api/v1/(auth|users)(/|$)"), "auth"),
     (re.compile(r"^/api/v1/(students|fees)(/|$)"), "fee"),
     (re.compile(r"^/api/v1/payments(/|$)"), "payment"),
+    (re.compile(r"^/api/v1/notifications(/|$)"), "otp"),
 ]
+# Webhook từ nhà cung cấp email (bên thứ ba) đi vào qua Gateway; OTP Service tự kiểm tra chữ ký HMAC.
+WEBHOOK_ROUTES = {"/webhooks/email-provider": "otp"}
 
 HOP_BY_HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers",
               "transfer-encoding", "upgrade", "host", "content-length"}
@@ -116,6 +120,10 @@ class Gateway(SimpleHTTPRequestHandler):
                 status = self._error(404, "NOT_FOUND", "Không tìm thấy endpoint")
             elif path == "/health":
                 status = self._health()
+            elif path in WEBHOOK_ROUTES:
+                target = WEBHOOK_ROUTES[path]
+                status = (self._proxy(SERVICES[target]) if self.command == "POST"
+                          else self._error(405, "METHOD_NOT_ALLOWED", "Webhook chỉ nhận POST"))
             elif path.startswith("/api/"):
                 is_login = path.rstrip("/") == "/api/v1/auth/login" and self.command == "POST"
                 target = next((svc for rx, svc in ROUTES if rx.match(path)), None)
@@ -140,7 +148,7 @@ class Gateway(SimpleHTTPRequestHandler):
             else:
                 status = self._error(405, "METHOD_NOT_ALLOWED", "Phương thức không được hỗ trợ")
         finally:
-            if path.startswith(("/api/", "/internal", "/health")):
+            if path.startswith(("/api/", "/internal", "/health", "/webhooks/")):
                 log(level="info", request_id=self._rid(), msg="request", method=self.command, path=path,
                     upstream=target, status=status, client=self.client_address[0],
                     duration_ms=round((time.perf_counter() - started) * 1000, 1))

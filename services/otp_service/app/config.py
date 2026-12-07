@@ -27,3 +27,19 @@ SMTP_STARTTLS = _bool("SMTP_STARTTLS", False)
 SMTP_SSL = _bool("SMTP_SSL", False)
 SMTP_TIMEOUT = float(os.getenv("SMTP_TIMEOUT", "15"))
 MAIL_FROM = os.getenv("MAIL_FROM", "iBanking TDTU <no-reply@ibanking.local>")
+
+# --- Kênh gửi email ---
+# "provider": gọi REST tới nhà cung cấp email bên thứ ba (Mock Email Provider) — mặc định khi chạy Docker.
+# "smtp":     tự gửi qua SMTP như trước (Mailpit/Gmail).
+EMAIL_TRANSPORT = os.getenv("EMAIL_TRANSPORT", "smtp").strip().lower()
+EMAIL_PROVIDER_URL = os.getenv("EMAIL_PROVIDER_URL", "http://localhost:9000").rstrip("/")
+EMAIL_PROVIDER_API_KEY = os.getenv("EMAIL_PROVIDER_API_KEY", "dev-only-provider-api-key")
+EMAIL_PROVIDER_TIMEOUT = float(os.getenv("EMAIL_PROVIDER_TIMEOUT", "5"))
+EMAIL_PROVIDER_MAX_ATTEMPTS = int(os.getenv("EMAIL_PROVIDER_MAX_ATTEMPTS", "3"))
+EMAIL_WEBHOOK_SECRET = os.getenv("EMAIL_WEBHOOK_SECRET", "dev-only-webhook-secret")
+EMAIL_WEBHOOK_TOLERANCE_SECONDS = int(os.getenv("EMAIL_WEBHOOK_TOLERANCE_SECONDS", "300"))
+
+# --- JWT do Auth Service phát hành (HS256, dùng chung secret) ---
+JWT_SECRET = os.getenv("JWT_SECRET", "dev-only-change-me-jwt-secret")
+JWT_ALGORITHM = "HS256"
+JWT_ISSUER = "ibanking-auth"

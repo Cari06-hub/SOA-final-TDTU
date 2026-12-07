@@ -16,10 +16,10 @@ jobs:
         run: mvn -B -f services/payment_service/pom.xml test
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - name: OTP Service - pytest
+      - name: OTP Service + Mock Email Provider - pytest
         run: |
-          pip install -r services/otp_service/requirements-dev.txt
-          python -m pytest services/otp_service/tests
+          pip install -r services/otp_service/requirements-dev.txt -r services/email_provider/requirements-dev.txt
+          python -m pytest services/otp_service/tests services/email_provider/tests
       - name: PHP syntax check
         run: for f in services/*/public/index.php services/*/lib/core.php; do php -l "$f"; done
 

@@ -8,7 +8,8 @@ info:
     * **Auth Service** (PHP, :8001) – đăng nhập, tài khoản, số dư
     * **Fee Service** (PHP, :8002) – sinh viên, học phí
     * **Payment Service** (Java, :8004) – giao dịch, điều phối Saga
-    * **OTP/Notification Service** (Python, :8003) – OTP & email (chỉ có API nội bộ)
+    * **OTP/Notification Service** (Python FastAPI, :8003) – OTP, email, nhật ký email (JWT), webhook
+    * **Mock Email Provider** (Python FastAPI, :9000) – nhà cung cấp email bên thứ ba giả lập (API key, rate limit, idempotency, webhook)
 
     **Định dạng response**
     * Thành công: `{"status":"success","message":"...","data":{...}}`
@@ -24,6 +25,8 @@ tags:
   - name: Users
   - name: Students & Fees
   - name: Payments
+  - name: Notifications
+  - name: Webhooks
   - name: Internal - Auth
   - name: Internal - Fee
   - name: Internal - OTP
@@ -322,6 +325,81 @@ paths:
         '200': { description: Đã hủy }
         '409': { description: TRANSACTION_NOT_PENDING }
 
+  /api/v1/notifications/me:
+    get:
+      tags: [Notifications]
+      summary: Email hệ thống đã gửi cho người dùng đang đăng nhập (OTP, xác nhận thanh toán)
+      parameters: [ { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties: { data: { type: array, items: { $ref: '#/components/schemas/EmailLog' } } }
+        '401': { description: UNAUTHORIZED / INVALID_TOKEN / TOKEN_EXPIRED }
+  /api/v1/notifications:
+    get:
+      tags: [Notifications]
+      summary: Nhật ký email toàn hệ thống (chỉ ADMIN)
+      parameters:
+        - { name: trang_thai, in: query, schema: { type: string, enum: [PENDING, QUEUED, SENT, DELIVERED, BOUNCED, FAILED] } }
+        - { name: ma_gd, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties: { data: { type: array, items: { $ref: '#/components/schemas/EmailLog' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/notifications/stats:
+    get:
+      tags: [Notifications]
+      summary: Số email theo trạng thái và kênh gửi (chỉ ADMIN)
+      responses:
+        '200': { description: OK }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /webhooks/email-provider:
+    post:
+      tags: [Webhooks]
+      summary: Nhà cung cấp email báo kết quả gửi (email.delivered / email.bounced / email.failed)
+      description: |
+        Xác thực bằng chữ ký `X-Webhook-Signature: sha256=HMAC_SHA256(secret, "<X-Webhook-Timestamp>.<body>")`,
+        timestamp lệch quá 5 phút bị từ chối (chống phát lại). Cùng một `id` sự kiện chỉ được áp dụng một lần.
+      security: []
+      parameters:
+        - { name: X-Webhook-Timestamp, in: header, required: true, schema: { type: string }, example: "1796000000" }
+        - { name: X-Webhook-Signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, type, data]
+              properties:
+                id: { type: string, example: evt_3f2a9c1b7d6e5f40 }
+                type: { type: string, enum: [email.delivered, email.bounced, email.failed] }
+                data:
+                  type: object
+                  properties:
+                    id: { type: string, example: msg_3c7e5b39a20448eea3ad }
+                    reason: { type: string, nullable: true }
+                    metadata: { type: object, additionalProperties: { type: string } }
+      responses:
+        '200': { description: Đã cập nhật trạng thái email (hoặc sự kiện trùng / bỏ qua) }
+        '400': { description: INVALID_EVENT }
+        '401': { description: INVALID_SIGNATURE }
+
   /health:
     get:
       tags: [System]
@@ -383,8 +461,9 @@ paths:
       security: [ { internalKey: [] } ]
       responses:
         '201': { description: Đã gửi }
-        '429': { description: OTP_RESEND_TOO_SOON }
-        '502': { description: EMAIL_SEND_FAILED }
+        '429': { description: OTP_RESEND_TOO_SOON / EMAIL_RATE_LIMITED }
+        '502': { description: EMAIL_SEND_FAILED / EMAIL_PROVIDER_ERROR / EMAIL_PROVIDER_AUTH_FAILED / EMAIL_PROVIDER_REJECTED }
+        '503': { description: EMAIL_PROVIDER_UNAVAILABLE }
   /internal/otp/verify:
     post:
       tags: [Internal - OTP]
@@ -423,6 +502,20 @@ components:
       description: VALIDATION_ERROR (details chứa lỗi từng trường)
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
   schemas:
+    EmailLog:
+      type: object
+      properties:
+        id: { type: integer, example: 34 }
+        loai: { type: string, enum: [OTP, PAYMENT_SUCCESS] }
+        ma_gd: { type: string, example: GD261207232508-SKCYXK }
+        nguoi_nhan: { type: string, example: tuananh@ibanking.local }
+        tieu_de: { type: string }
+        kenh: { type: string, enum: [SMTP, PROVIDER] }
+        trang_thai: { type: string, enum: [PENDING, QUEUED, SENT, DELIVERED, BOUNCED, FAILED] }
+        ma_tham_chieu: { type: string, description: "Message id của nhà cung cấp (chỉ ADMIN thấy)" }
+        loi: { type: string, nullable: true, description: "Chỉ ADMIN thấy" }
+        ngay_tao: { type: string, format: date-time }
+        ngay_cap_nhat: { type: string, format: date-time, nullable: true }
     Success:
       type: object
       properties:

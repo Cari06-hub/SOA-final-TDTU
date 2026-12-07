@@ -11,7 +11,7 @@
   <div class="page-head">
     <div>
       <h1>Quản trị dữ liệu</h1>
-      <p>Quản lý tài khoản, sinh viên, khoản học phí và theo dõi toàn bộ giao dịch.</p>
+      <p>Quản lý tài khoản, sinh viên, khoản học phí, theo dõi toàn bộ giao dịch và email đã gửi.</p>
     </div>
     <button class="btn btn-primary" id="addBtn" type="button">Thêm mới</button>
   </div>
@@ -21,6 +21,7 @@
     <button role="tab" data-tab="students" aria-selected="false">Sinh viên</button>
     <button role="tab" data-tab="fees" aria-selected="false">Học phí</button>
     <button role="tab" data-tab="payments" aria-selected="false">Tất cả giao dịch</button>
+    <button role="tab" data-tab="emails" aria-selected="false">Nhật ký email</button>
   </div>
 
   <section class="panel">
@@ -46,6 +47,13 @@
   const $ = (id) => document.getElementById(id);
   const { esc, vnd } = App;
   let tab = "users";
+
+  // Trạng thái email: QUEUED = nhà cung cấp đã nhận, DELIVERED/BOUNCED/FAILED = kết quả báo về qua webhook
+  const EMAIL_STATUS = {
+    PENDING: ["Đang gửi", "wait"], QUEUED: ["Nhà cung cấp đã nhận", "info"], SENT: ["Đã gửi (SMTP)", "ok"],
+    DELIVERED: ["Đã giao", "ok"], BOUNCED: ["Bị trả về", "bad"], FAILED: ["Thất bại", "bad"],
+  };
+  const EMAIL_KIND = { OTP: "Mã OTP", PAYMENT_SUCCESS: "Xác nhận thanh toán" };
 
   const TABS = {
     users: {
@@ -84,6 +92,14 @@
       row: (t) => [App.dateTime(t.ngay_tao), `<a href="result.html?gd=${encodeURIComponent(t.ma_gd)}">${esc(t.ma_gd)}</a>`, esc(t.nguoi_nop.ho_ten),
         `${esc(t.ho_ten_sv)} (${esc(t.mssv)})`, `<span class="num">${vnd(t.so_tien)}</span>`,
         App.badge(App.TX_STATUS, t.trang_thai) + (t.ma_loi ? `<div class="muted" style="font-size:12px">${esc(t.ma_loi)}</div>` : "")],
+    },
+    emails: {
+      url: "/api/v1/notifications?limit=200",
+      head: ["Thời gian", "Loại", "Mã giao dịch", "Người nhận", "Kênh", "Trạng thái"],
+      row: (m) => [App.dateTime(m.ngay_tao), esc(EMAIL_KIND[m.loai] || m.loai),
+        m.ma_gd ? `<a href="result.html?gd=${encodeURIComponent(m.ma_gd)}">${esc(m.ma_gd)}</a>` : "",
+        esc(m.nguoi_nhan), `${esc(m.kenh)}${m.ma_tham_chieu ? `<div class="muted num" style="font-size:12px">${esc(m.ma_tham_chieu)}</div>` : ""}`,
+        App.badge(EMAIL_STATUS, m.trang_thai) + (m.loi ? `<div class="muted" style="font-size:12px">${esc(m.loi)}</div>` : "")],
     },
   };
 

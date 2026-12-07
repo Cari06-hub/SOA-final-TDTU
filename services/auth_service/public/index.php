@@ -82,7 +82,7 @@ $r->add('POST', '/api/v1/auth/login', function () {
     }
     $ttl = (int)env('JWT_TTL_SECONDS', '7200');
     $token = jwt_encode([
-        'sub' => (int)$u['id'], 'username' => $u['username'], 'name' => $u['ho_ten'], 'role' => $u['vai_tro'],
+        'sub' => (int)$u['id'], 'username' => $u['username'], 'name' => $u['ho_ten'], 'role' => $u['vai_tro'], 'email' => $u['email'],
     ], $ttl);
     ok(['access_token' => $token, 'token_type' => 'Bearer', 'expires_in' => $ttl, 'user' => present_user($u)],
         200, 'Đăng nhập thành công');

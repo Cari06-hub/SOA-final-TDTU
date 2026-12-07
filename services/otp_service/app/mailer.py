@@ -1,12 +1,13 @@
-"""Gửi email qua SMTP (Gmail, Mailpit, ...) và ghi nhật ký vào db_otp.nhat_ky_email."""
+"""Soạn email (OTP, xác nhận thanh toán), gửi qua nhà cung cấp email hoặc SMTP và ghi nhật ký vào db_otp."""
 import logging
 import smtplib
 import ssl
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
-from . import config
+from . import config, email_provider
 from .db import transaction
+from .errors import ApiError
 
 log = logging.getLogger("otp-service")
 
@@ -26,7 +27,7 @@ Email tự động từ hệ thống thanh toán học phí. Vui lòng không tr
 </table></td></tr></table></body></html>"""
 
 
-def _send(kind: str, ma_gd: str | None, to: str, subject: str, text: str, html: str) -> None:
+def _smtp_send(to: str, subject: str, text: str, html: str) -> None:
     msg = EmailMessage()
     msg["From"] = config.MAIL_FROM
     msg["To"] = to
@@ -35,32 +36,60 @@ def _send(kind: str, ma_gd: str | None, to: str, subject: str, text: str, html: 
     msg["Message-ID"] = make_msgid(domain="ibanking.local")
     msg.set_content(text)
     msg.add_alternative(html, subtype="html")
-    error = None
-    try:
-        if config.SMTP_SSL:
-            server = smtplib.SMTP_SSL(config.SMTP_HOST, config.SMTP_PORT, timeout=config.SMTP_TIMEOUT,
-                                      context=ssl.create_default_context())
-        else:
-            server = smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT, timeout=config.SMTP_TIMEOUT)
-        with server:
-            if config.SMTP_STARTTLS:
-                server.starttls(context=ssl.create_default_context())
-            if config.SMTP_USER:
-                server.login(config.SMTP_USER, config.SMTP_PASSWORD)
-            server.send_message(msg)
-    except Exception as exc:  # noqa: BLE001 — ghi log rồi ném lại
-        error = exc
-        log.error("email_send_failed kind=%s ma_gd=%s error=%s", kind, ma_gd, exc)
+    if config.SMTP_SSL:
+        server = smtplib.SMTP_SSL(config.SMTP_HOST, config.SMTP_PORT, timeout=config.SMTP_TIMEOUT,
+                                  context=ssl.create_default_context())
+    else:
+        server = smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT, timeout=config.SMTP_TIMEOUT)
+    with server:
+        if config.SMTP_STARTTLS:
+            server.starttls(context=ssl.create_default_context())
+        if config.SMTP_USER:
+            server.login(config.SMTP_USER, config.SMTP_PASSWORD)
+        server.send_message(msg)
+
+
+def _send(kind: str, ma_gd: str | None, to: str, subject: str, text: str, html: str, idempotency_key: str) -> None:
+    """Ghi nhật ký (PENDING) -> gửi qua kênh đã cấu hình -> cập nhật trạng thái. Lỗi -> ApiError."""
+    channel = "PROVIDER" if config.EMAIL_TRANSPORT == "provider" else "SMTP"
     with transaction() as cur:
         cur.execute(
-            "INSERT INTO nhat_ky_email (loai, ma_gd, nguoi_nhan, tieu_de, trang_thai, loi) VALUES (%s,%s,%s,%s,%s,%s)",
-            (kind, ma_gd, to, subject, "FAILED" if error else "SENT", str(error) if error else None),
+            "INSERT INTO nhat_ky_email (loai, ma_gd, nguoi_nhan, tieu_de, kenh, trang_thai) "
+            "VALUES (%s,%s,%s,%s,%s,'PENDING') RETURNING id",
+            (kind, ma_gd, to, subject, channel),
         )
-    if error:
-        raise error
+        log_id = cur.fetchone()["id"]
+    try:
+        if channel == "PROVIDER":
+            message_id = email_provider.send(
+                email_provider.OutgoingEmail(kind=kind, to=to, subject=subject, text=text, html=html, ma_gd=ma_gd,
+                                             tags={"log_id": str(log_id)}),
+                idempotency_key)
+            with transaction() as cur:
+                # Webhook có thể đã tới trước (DELIVERED/BOUNCED) -> chỉ chuyển PENDING -> QUEUED
+                cur.execute(
+                    "UPDATE nhat_ky_email SET ma_tham_chieu = %s, ngay_cap_nhat = NOW(), "
+                    "trang_thai = CASE WHEN trang_thai = 'PENDING' THEN 'QUEUED' ELSE trang_thai END WHERE id = %s",
+                    (message_id, log_id))
+        else:
+            try:
+                _smtp_send(to, subject, text, html)
+            except Exception as exc:  # noqa: BLE001
+                raise ApiError(502, "EMAIL_SEND_FAILED", "Không gửi được email, vui lòng thử lại") from exc
+            with transaction() as cur:
+                cur.execute("UPDATE nhat_ky_email SET trang_thai = 'SENT', ngay_cap_nhat = NOW() WHERE id = %s",
+                            (log_id,))
+    except ApiError as err:
+        cause = err.__cause__ or err
+        log.error("email_send_failed kind=%s ma_gd=%s code=%s error=%s", kind, ma_gd, err.code, cause)
+        with transaction() as cur:
+            cur.execute("UPDATE nhat_ky_email SET trang_thai = 'FAILED', loi = %s, ngay_cap_nhat = NOW() WHERE id = %s",
+                        (f"{err.code}: {cause}"[:500], log_id))
+        raise
 
 
-def send_otp_email(to: str, ma_gd: str, code: str, ho_ten: str | None, so_tien: float | None, mssv: str | None) -> None:
+def send_otp_email(to: str, ma_gd: str, code: str, ho_ten: str | None, so_tien: float | None, mssv: str | None,
+                   otp_id: int) -> None:
     minutes = config.OTP_TTL_SECONDS // 60
     subject = f"[iBanking] Mã OTP xác thực giao dịch {ma_gd}"
     detail = ""
@@ -76,7 +105,7 @@ def send_otp_email(to: str, ma_gd: str, code: str, ho_ten: str | None, so_tien: 
 <p style="font-size:34px;letter-spacing:10px;font-weight:bold;color:#0b3d91;margin:18px 0">{code}</p>
 <p>Mã có hiệu lực trong <b>{minutes} phút</b> và chỉ sử dụng được <b>một lần</b>.</p>
 <p style="color:#b42318">Tuyệt đối không chia sẻ mã OTP cho bất kỳ ai, kể cả nhân viên ngân hàng.</p>""")
-    _send("OTP", ma_gd, to, subject, text, html)
+    _send("OTP", ma_gd, to, subject, text, html, idempotency_key=f"OTP:{ma_gd}:{otp_id}")
 
 
 def send_payment_success_email(p: dict) -> None:
@@ -98,4 +127,5 @@ def send_payment_success_email(p: dict) -> None:
 <p>Xin chào <b>{p['ho_ten']}</b>,</p>
 <p style="color:#067647;font-weight:bold;font-size:16px">✔ Giao dịch thanh toán học phí đã được thực hiện thành công.</p>
 <table width="100%" style="border-top:1px solid #e4e7ec;margin-top:12px">{table}</table>""")
-    _send("PAYMENT_SUCCESS", p["ma_gd"], p["email"], subject, text, html)
+    _send("PAYMENT_SUCCESS", p["ma_gd"], p["email"], subject, text, html,
+          idempotency_key=f"PAYMENT_SUCCESS:{p['ma_gd']}")
