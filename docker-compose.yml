@@ -1,6 +1,5 @@
 # Khởi chạy toàn bộ hệ thống:  docker compose up --build
 # Ứng dụng: http://localhost:8000   ·   Hộp thư (OTP/biên lai): http://localhost:8025
-# Nhà cung cấp email giả lập (bên thứ ba): http://localhost:9000/docs
 # Trong mạng Docker các service gọi nhau bằng TÊN SERVICE (vd http://otp-service:8003), không dùng localhost.
 name: ibanking-tuition
 
@@ -60,7 +59,8 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
-    ports: ["9000:9000"]
+    # Không mở cổng ra máy host: chỉ OTP Service gọi tới trong mạng Docker (cổng 9000 hay bị Windows/Hyper-V giữ chỗ).
+    expose: ["9000"]
     depends_on:
       mailpit: { condition: service_started }
 

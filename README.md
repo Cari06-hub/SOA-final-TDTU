@@ -34,7 +34,6 @@ docker compose up --build
 | http://localhost:8000/docs.html | Tài liệu API (Swagger UI, file `ui/openapi.yaml`) |
 | http://localhost:8000/health | Tình trạng tất cả service |
 | http://localhost:8025 | Mailpit: hộp thư nhận email OTP và email xác nhận |
-| http://localhost:9000/docs | Swagger của Mock Email Provider (nhà cung cấp email giả lập) |
 
 Luồng email: OTP Service → (REST, `X-API-Key`, `Idempotency-Key`) → Mock Email Provider → SMTP (Mailpit) → webhook `email.delivered` quay về qua Gateway. Muốn OTP Service gửi thẳng SMTP như cũ thì đặt `EMAIL_TRANSPORT=smtp`.
 

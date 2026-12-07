@@ -4,7 +4,7 @@ Kiểm tra cả luồng thành công lẫn các lỗi một phần (partial fail
   * nhận email rồi báo "delivered" qua webhook          -> nhật ký email chuyển sang DELIVERED
   * nhận email nhưng hộp thư không tồn tại (bounce)     -> giao dịch vẫn tạo được, nhật ký BOUNCED
   * trả lỗi 5xx                                          -> tạo giao dịch thất bại, học phí được nhả giữ chỗ
-Mọi request đi qua API Gateway; riêng phần idempotency gọi thẳng nhà cung cấp (cổng 9000).
+Mọi request đi qua API Gateway; riêng phần idempotency gọi thẳng nhà cung cấp (cổng 9000, chỉ có khi chạy local; với Docker test này được bỏ qua).
 """
 import hashlib
 import hmac
@@ -162,6 +162,10 @@ def test_provider_idempotency_key_prevents_duplicate_email(provider_mode):
     payload = {"from_address": "test@ibanking.local", "to_address": "idem@test.local", "subject": subject,
                "text_body": "hello"}
     headers = {"X-API-Key": PROVIDER_KEY, "Idempotency-Key": "test-" + uid(8)}
+    try:
+        requests.get(PROVIDER_URL + "/health", timeout=3)
+    except requests.RequestException:
+        pytest.skip(f"Nhà cung cấp email không mở ra máy host ({PROVIDER_URL}); khi chạy Docker nó chỉ nằm trong mạng nội bộ")
     r1 = requests.post(PROVIDER_URL + "/v1/emails", json=payload, headers=headers, timeout=10)
     r2 = requests.post(PROVIDER_URL + "/v1/emails", json=payload, headers=headers, timeout=10)
     assert r1.status_code == r2.status_code == 202
