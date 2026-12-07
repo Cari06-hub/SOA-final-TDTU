@@ -62,7 +62,10 @@ def send(email: OutgoingEmail, idempotency_key: str) -> str:
     for attempt in range(1, config.EMAIL_PROVIDER_MAX_ATTEMPTS + 1):
         try:
             r = httpx.post(f"{config.EMAIL_PROVIDER_URL}/v1/emails", json=payload, headers=headers,
-                           timeout=config.EMAIL_PROVIDER_TIMEOUT)
+                           timeout=config.EMAIL_PROVIDER_TIMEOUT,
+                           # Gọi trực tiếp trong mạng nội bộ: bỏ qua proxy hệ thống (HTTP(S)_PROXY/ALL_PROXY)
+                           # mà Docker Desktop có thể tự gắn vào container.
+                           trust_env=False)
         except httpx.RequestError as exc:
             log.warning("email_provider_unreachable attempt=%s error=%s", attempt, exc)
             last_error = ApiError(503, "EMAIL_PROVIDER_UNAVAILABLE",

@@ -137,7 +137,7 @@ def _send_webhook(event: dict) -> None:
         headers = {"Content-Type": "application/json", "X-Webhook-Timestamp": ts,
                    "X-Webhook-Signature": sign(body, ts), "X-Webhook-Id": event["id"]}
         try:
-            r = httpx.post(WEBHOOK_URL, content=body, headers=headers, timeout=5.0)
+            r = httpx.post(WEBHOOK_URL, content=body, headers=headers, timeout=5.0, trust_env=False)
             log.info(json.dumps({"msg": "webhook_sent", "event": event["type"], "message_id": event["data"]["id"],
                                  "status": r.status_code, "attempt": attempt}))
             if r.status_code < 500:

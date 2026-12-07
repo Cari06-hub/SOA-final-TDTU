@@ -85,7 +85,7 @@ def calls(monkeypatch):
     def install(*responses):
         queue = list(responses)
 
-        def fake_post(url, json, headers, timeout):
+        def fake_post(url, json, headers, timeout, **_):
             recorded.append({"url": url, "json": json, "headers": headers, "timeout": timeout})
             item = queue.pop(0)
             if isinstance(item, Exception):
