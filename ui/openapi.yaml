@@ -3,20 +3,15 @@ info:
   title: iBanking TDTU - Phân hệ thanh toán học phí
   version: 2.0.0
   description: |
-    REST API của hệ thống microservices thanh toán học phí. Mọi request public đi qua **API Gateway** (`http://localhost:8000`).
+    REST API của hệ thống thanh toán học phí. Mọi request đi qua **API Gateway** (`http://localhost:8000`); các service phía sau không mở ra ngoài.
 
-    * **Auth Service** (PHP, :8001) – đăng nhập, tài khoản, số dư
-    * **Fee Service** (PHP, :8002) – sinh viên, học phí
-    * **Payment Service** (Java, :8004) – giao dịch, điều phối Saga
-    * **OTP/Notification Service** (Python FastAPI, :8003) – OTP, email, nhật ký email (JWT), webhook
-    * **Mock Email Provider** (Python FastAPI, :9000) – nhà cung cấp email bên thứ ba giả lập (API key, rate limit, idempotency, webhook)
+    **Xác thực:** gọi `POST /api/v1/auth/login` để lấy `access_token`, rồi bấm **Authorize** và dán token. Nếu đã đăng nhập trên web, token được gắn tự động.
 
     **Định dạng response**
     * Thành công: `{"status":"success","message":"...","data":{...}}`
     * Lỗi: `{"status":"error","error":{"code":"MA_LOI","message":"...","details":{...}},"request_id":"..."}`
 
-    Mọi response có header `X-Request-ID` để truy vết log xuyên suốt các service.
-    Endpoint `/internal/*` chỉ dành cho service gọi nhau (header `X-Internal-Key`), Gateway chặn từ bên ngoài.
+    Mỗi response có header `X-Request-ID` để truy vết log qua các service. Nhóm **Internal** chỉ để tham khảo: các API này dành cho service gọi nhau (header `X-Internal-Key`) và bị Gateway chặn từ bên ngoài.
 servers:
   - url: http://localhost:8000
     description: API Gateway

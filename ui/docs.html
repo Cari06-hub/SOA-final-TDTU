@@ -6,7 +6,13 @@
   <title>API docs · iBanking TDTU</title>
   <link rel="stylesheet" href="assets/app.css">
   <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui.css">
-  <style>.swagger-ui .topbar { display: none; } .swagger-ui { font-family: var(--font); } #swagger { background: #fff; }</style>
+  <style>
+    #swagger { background: #fff; display: flow-root; }            /* chặn margin của .info tràn ra ngoài thành dải xám */
+    .swagger-ui { font-family: var(--font); }
+    .swagger-ui .topbar, .swagger-ui .info hgroup.main a { display: none; } /* link openapi.yaml đã có trên thanh menu */
+    .swagger-ui .wrapper { max-width: 1120px; }                   /* thẳng hàng với thanh menu */
+    .swagger-ui .info { margin: 32px 0 24px; }
+  </style>
 </head>
 <body>
 <header class="topbar"><div class="topbar-inner"><a class="brand" href="payment.html"><span class="brand-mark">TĐT</span>iBanking học phí</a>
