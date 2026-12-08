@@ -105,9 +105,18 @@ docker compose down -v
 | `chithanh` | `123456` | 5.000.000 | Dùng để thử trường hợp không đủ số dư |
 | `phuhuynh` | `123456` | 200.000.000 | |
 
-Có 8 sinh viên mẫu, MSSV từ `52400101` đến `52400204`. Hai trường hợp đặc biệt:
-- `52400116`: đã đóng học phí.
-- `52400204`: có hai khoản học phí. Hệ thống luôn đưa ra khoản đến hạn sớm nhất.
+Có 8 sinh viên mẫu:
+
+| MSSV | Học phí cần nộp (VNĐ) | Ghi chú |
+|---|---|---|
+| `52400001` | 12.500.000 | Dùng cho demo thanh toán thành công |
+| `52400116` | – | Đã đóng học phí |
+| `52400162` | 11.200.000 | `chithanh` không đủ tiền để nộp |
+| `52400200` | 18.000.000 | |
+| `52400201` | 9.500.000 | |
+| `52400202` | 21.000.000 | |
+| `52400203` | 13.500.000 | |
+| `52400204` | 7.500.000 + 8.000.000 | Có hai khoản; hệ thống luôn đưa ra khoản đến hạn sớm nhất (7.500.000) |
 
 ## 4. Luồng nghiệp vụ
 
@@ -291,4 +300,5 @@ docker-compose.yml          Khởi chạy toàn bộ hệ thống
 Tài liệu liên quan:
 - [docs/DE_BAI.md](docs/DE_BAI.md): đề bài.
 - [docs/THIET_KE.md](docs/THIET_KE.md): thiết kế chi tiết và đối chiếu với tiêu chí chấm.
+- [docs/KICH_BAN_DEMO_THUYET_TRINH.md](docs/KICH_BAN_DEMO_THUYET_TRINH.md): kịch bản thuyết trình, demo và câu hỏi vấn đáp.
 - [giua_ky/](giua_ky/): tài liệu bài giữa kỳ. Thư mục này mô tả mã nguồn ở thời điểm giữa kỳ (commit `9fc960a`); mã nguồn hiện tại ở gốc repo là bản cuối kỳ.

@@ -131,7 +131,7 @@ Lỗi trả về cùng một dạng: `{"status": "error", "error": {"code": "FEE
 ## 7. Kịch bản demo gợi ý (khoảng 5 phút)
 
 1. `docker compose up --build`, mở `http://localhost:8000/health` để thấy cả 5 service đều UP.
-2. Đăng nhập `tuananh / 123456`, nhập MSSV `52400101`, đồng ý điều khoản, rồi xác nhận.
+2. Đăng nhập `tuananh / 123456`, nhập MSSV `52400001`, đồng ý điều khoản, rồi xác nhận.
 3. Mở Mailpit ở `http://localhost:8025`, lấy OTP, nhập vào và xem biên lai "ĐÃ THANH TOÁN" cùng dòng thời gian Saga.
 4. Thử nhập OTP sai, đợi OTP hết hạn, hoặc dùng tài khoản `chithanh` (không đủ tiền) để thấy các thông báo lỗi.
 5. Chạy `python3 scripts/demo_concurrency.py` để xem hai kịch bản tranh chấp.
